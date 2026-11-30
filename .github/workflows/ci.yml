@@ -30,6 +30,8 @@ jobs:
             command: npm run lint && npm test
           - package: web
             command: npm run lint && npm test && npm run build
+          - package: router
+            command: npm run lint && npm test
           - package: mcp-subwave
             command: npm run lint
           - package: cli
@@ -102,6 +104,11 @@ jobs:
         working-directory: web
         run: npm ci --no-audit --no-fund
 
+      - name: Install router dependencies for controller wire tests
+        if: matrix.package == 'controller'
+        working-directory: router
+        run: npm ci --no-audit --no-fund
+
       # mcp-subwave imports shared MCP sources from controller/src/mcp/**.
       # Install their dependencies so TypeScript can resolve those imports.
       - name: Install controller deps (mcp-subwave cross-package import)
@@ -164,6 +171,9 @@ jobs:
             build_args: ''
           - image: web
             dockerfile: web/Dockerfile
+            build_args: ''
+          - image: router
+            dockerfile: docker/Dockerfile.router
             build_args: ''
           - image: analyzer
             dockerfile: docker/Dockerfile.analyzer

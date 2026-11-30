@@ -261,6 +261,23 @@ export class PortainerClient {
     }
   }
 
+  async verifyRouterDeployment({ releaseTag, deadlineMs }) {
+    try {
+      const router = await this.inspectContainer('sub-wave-router', 'router container inspection', { deadlineMs });
+      const labels = router?.Config?.Labels;
+      if (labels?.['com.docker.compose.service'] !== 'router'
+        || (this.stackName && labels['com.docker.compose.project'] !== this.stackName)
+        || router?.Config?.Image !== `ghcr.io/obiwancanoweme/subwave-router:${releaseTag}`
+        || router?.State?.Running !== true || router?.State?.Health?.Status !== 'healthy'
+        || router?.RestartCount !== 0) {
+        throw new DeploymentVerificationError('Router is not running the healthy release image');
+      }
+    } catch (error) {
+      if (error instanceof DeploymentVerificationError) throw error;
+      throw new DeploymentVerificationError('Router deployment verification failed', { cause: error });
+    }
+  }
+
   async verifyTtsDeployment({ releaseTag, expectedDigest, deadlineMs }) {
     try {
       if (typeof releaseTag !== 'string' || releaseTag.length === 0) {
@@ -466,6 +483,7 @@ async function verifyDeployment({
   fetchImpl,
   expectedTtsDigest,
   requireTts = false,
+  requireRouter = false,
   deadlineMs,
   ttsWindowMs = DEFAULT_TTS_WINDOW_MS,
   ttsRetryDelayMs = DEFAULT_TTS_RETRY_DELAY_MS,
@@ -483,6 +501,12 @@ async function verifyDeployment({
     () => client.verifyAnalyzerDeployment({ releaseTag, deadlineMs }),
     { ...retryOptions, deadlineMs, now, sleep },
   );
+  if (requireRouter) {
+    await retry(
+      () => client.verifyRouterDeployment({ releaseTag, deadlineMs }),
+      { ...retryOptions, deadlineMs, now, sleep },
+    );
+  }
   if (requireTts) {
     const ttsDeadlineMs = Math.min(deadlineMs, now() + ttsWindowMs);
     await retryUntilDeadline(
@@ -546,6 +570,7 @@ export async function deployWithRollback({
       ...verification,
       releaseTag: targetVersion,
       requireTts: true,
+      requireRouter: /^  router:\s*$/m.test(renderedManifest),
       deadlineMs: targetDeadlineMs,
     });
   } catch (deploymentError) {
@@ -570,6 +595,7 @@ export async function deployWithRollback({
       await verifyDeployment({
         ...verification,
         releaseTag: previousVersion,
+        requireRouter: /^  router:\s*$/m.test(snapshot.StackFileContent),
         deadlineMs: deploymentDeadlineMs,
       });
     } catch (rollbackError) {

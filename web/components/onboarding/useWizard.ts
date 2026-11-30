@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useAdminAuth } from '@/lib/adminAuth';
 import { AsyncResultGeneration } from '@/lib/asyncResultGeneration';
 import {
@@ -11,11 +11,17 @@ import {
 } from './providerState';
 import { fishAudioIssue } from '@/lib/schemas.generated';
 import { LLM_ENV_VARS } from '../admin/llm/providerMeta';
+import type { MusicSourceView } from '../admin/music/queries';
+import { musicFromSaved, musicSaveBody, type WizardMusic } from './wizardMusic';
 import { djBrainSettingsPatch, isDjBrainUrl, type DjBrainCheckResult } from '@/lib/djBrain';
 
 // Every step reads and writes through the `set` updater rather than its own
 // state, so the Review step can show the whole picture without prop-drilling.
 export interface WizardData {
+  // Where the music comes from (#692): Navidrome directly, or a source served
+  // by the SUB/WAVE music router (Jellyfin, Plex, an installed plugin, or the
+  // demo library).
+  music: WizardMusic;
   navidrome: { url: string; user: string; pass: string };
   navidromeTest: { ok: boolean | null; msg?: string };
 
@@ -58,6 +64,7 @@ export interface WizardData {
 }
 
 export const DEFAULT_DATA: WizardData = {
+  music: { mode: 'navidrome', sources: [], label: '', saved: null },
   navidrome: { url: '', user: '', pass: '' },
   navidromeTest: { ok: null },
   llm: {
@@ -97,7 +104,7 @@ export const STEP_ORDER: StepId[] = ['navidrome', 'llm', 'tts', 'dj', 'review'];
 export const HOSTED_STEP_ORDER: StepId[] = ['navidrome', 'dj', 'review'];
 
 export const STEP_LABELS: Record<StepId, string> = {
-  navidrome: 'Navidrome',
+  navidrome: 'Music source',
   llm: 'LLM',
   tts: 'TTS',
   dj: 'DJ persona',
@@ -121,6 +128,38 @@ export function useWizard(hosted = false) {
   const llmTestGeneration = useRef(new AsyncResultGeneration());
   const llmDiscoveryGeneration = useRef(new AsyncResultGeneration());
   const providerDrafts = useRef<ProviderDrafts>({});
+
+  const { auth: token, adminFetch } = auth;
+  const [musicSource, setMusicSource] = useState<{
+    token: string;
+    view?: MusicSourceView;
+    error?: string;
+  } | null>(null);
+
+  // Read the saved selection and plugin manifests together after sign-in.
+  useEffect(() => {
+    if (!token) return;
+    const abort = new AbortController();
+    void (async () => {
+      try {
+        const r = await adminFetch('/settings/music-source', {
+          signal: AbortSignal.any([abort.signal, AbortSignal.timeout(20000)]),
+        });
+        if (!r.ok) throw new Error(`controller returned HTTP ${r.status}`);
+        const view = (await r.json()) as MusicSourceView;
+        if (abort.signal.aborted) return;
+        const first = view.sources?.[0]?.plugin ?? '';
+        const label = view.router?.plugins.find((p) => p.name === first)?.label ?? first;
+        setData((d) => ({ ...d, music: musicFromSaved(d.music, view, label) }));
+        setMusicSource({ token, view });
+      } catch (err) {
+        if (!abort.signal.aborted) {
+          setMusicSource({ token, error: err instanceof Error ? err.message : 'could not reach the controller' });
+        }
+      }
+    })();
+    return () => abort.abort();
+  }, [adminFetch, token]);
 
   const steps = hosted ? HOSTED_STEP_ORDER : STEP_ORDER;
   const step = steps[stepIdx];
@@ -292,7 +331,7 @@ export function useWizard(hosted = false) {
       : undefined;
 
     const body = {
-      navidrome: data.navidrome,
+      ...musicSaveBody(data.music, data.navidrome),
       llm: llmForSubmission(data.llm),
       tts: brainTts ? { ...brainTts, heavyEnabled: data.tts.heavyEnabled } : {
         defaultEngine: data.tts.defaultEngine,
@@ -330,6 +369,7 @@ export function useWizard(hosted = false) {
     data,
     patch,
     hosted,
+    musicSource: musicSource?.token === token ? musicSource : null,
     steps,
     step,
     stepIdx,

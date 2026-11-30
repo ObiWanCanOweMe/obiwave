@@ -10,13 +10,14 @@ name: Publish images
 #   ghcr.io/<owner>/subwave-broadcast   (icecast2 + liquidsoap + radio.liq + sounds/)
 #   ghcr.io/<owner>/subwave-controller
 #   ghcr.io/<owner>/subwave-web
+#   ghcr.io/<owner>/subwave-router      (music router: Jellyfin/Plex/plugin sources, #692)
 #   ghcr.io/<owner>/subwave-aio         (whole stack in one container — the Unraid
 #                                        Community Applications one-click image)
 #   ghcr.io/<owner>/subwave-tts-heavy   (optional Chatterbox + PocketTTS sidecar, ~3-4GB)
 #   ghcr.io/<owner>/subwave-tts-heavy-cuda (optional CUDA Chatterbox + PocketTTS sidecar)
 #   ghcr.io/<owner>/subwave-analyzer-cuda (mirrored exact upstream CUDA analyzer)
 #
-# Platforms: the core four images (caddy, broadcast, controller, web) are
+# Platforms: the core images and music router are
 # multi-arch (linux/amd64 + linux/arm64) so Apple Silicon and ARM servers run
 # natively instead of under emulation. Dockerfile.controller selects the
 # matching Piper build via $TARGETARCH; Kokoro/onnx have arm64 wheels. The
@@ -67,6 +68,7 @@ jobs:
           - subwave-broadcast
           - subwave-controller
           - subwave-web
+          - subwave-router
           - subwave-aio
           - subwave-aio-heavy
           - subwave-tts-heavy
@@ -128,8 +130,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
-      # Stagger the pushes. Ten images are source-built and push their immutable
-      # release tag; the eleventh is the exact upstream CUDA analyzer mirror.
+      # Stagger the pushes. Eleven images are source-built and push their immutable
+      # release tag. The twelfth is the exact upstream CUDA analyzer mirror.
       # When several builds finish their layer uploads in the same window, GHCR
       # answers the manifest PUT with a 403 "secondary rate limit" (hit on the v1.7.0 run —
       # subwave-analyzer-heavy failed at `exporting to image` after the layers
@@ -137,13 +139,8 @@ jobs:
       # builds have very different durations, so capping concurrency spreads the
       # completions out. Costs wall-clock on a release run; tag pushes are rare.
       max-parallel: 4
-      # publish-cli.yml's `wait-for-images` job holds the CLI release until the
-      # images the CLI's compose files reference are on GHCR at this version.
-      # Adding or renaming one of those images here means updating its IMAGES
-      # list too (the aio images are deliberately not waited on).
-      #
       # The fork publishes one immutable exact tag per image. CI verifies
-      # matrix shape; repository contracts enforce the eleven-image release set.
+      # matrix shape; repository contracts enforce the twelve-image release set.
       matrix:
         include:
           - image: subwave-caddy
@@ -157,6 +154,10 @@ jobs:
             platforms: linux/amd64,linux/arm64
           - image: subwave-web
             dockerfile: web/Dockerfile
+            platforms: linux/amd64,linux/arm64
+          # Music router (#692). Pure Node, so multi-arch like the core four.
+          - image: subwave-router
+            dockerfile: docker/Dockerfile.router
             platforms: linux/amd64,linux/arm64
           # The Unraid one-click image: the whole stack (icecast2 + liquidsoap,
           # controller, web, Caddy) in one container, supervised by
@@ -247,6 +248,7 @@ jobs:
           labels: |
             org.opencontainers.image.version=${{ github.ref_name }}
             org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
           cache-from: type=gha,scope=${{ matrix.image }}
           cache-to: type=gha,scope=${{ matrix.image }},mode=max
 

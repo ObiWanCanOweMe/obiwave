@@ -17,6 +17,8 @@ This file is loaded into **every** session, so it holds only what you need befor
 | `web/**` | [`web/CLAUDE.md`](web/CLAUDE.md) (routes, skin contract, API defaults) |
 | `app/**` | [`app/CLAUDE.md`](app/CLAUDE.md) + [`app/docs/TESTING.md`](app/docs/TESTING.md) |
 | queue, transitions, speech timing, personas | [`docs/internals/broadcast.md`](docs/internals/broadcast.md) |
+| `router/**`, music sources beyond Navidrome, plugins | [`router/CLAUDE.md`](router/CLAUDE.md) + [`docs/internals/music-sources.md`](docs/internals/music-sources.md) |
+| show changes and sign-off/greeting handoffs | [`docs/internals/show-boundary-handoffs.md`](docs/internals/show-boundary-handoffs.md) |
 | library, tagging, picker, requests, blocklist | [`docs/internals/music.md`](docs/internals/music.md) |
 | zod schemas, `/settings` patch registry | [`docs/internals/schemas.md`](docs/internals/schemas.md) |
 | analyzer, Icecast rendering, privacy locks, state layout | [`docs/internals/infrastructure.md`](docs/internals/infrastructure.md) |
@@ -38,11 +40,13 @@ curl http://localhost:7700/api/health    # liveness via Caddy edge (prod)
 
 The CLI resolves its install location via `SUBWAVE_HOME` (priority: `--home` → `SUBWAVE_HOME` env → `~/.config/subwave/config.json` → cwd if it has a `docker-compose.yml` → `~/subwave` if it exists → error). The cwd fallback is what makes `cd subwave-repo && npm start` work with zero config.
 
-There is no `/skip` endpoint — track-end is the only natural transition. Liquidsoap controls pacing.
+Track-end is the natural transition. Liquidsoap controls pacing, and `POST /dj/skip` is an operator-only action.
 
 **Compose files live at the repo root**, not under `docker/`. One root `.env` is the entire boot config surface — everything else lives in `state/settings.json`, managed by the wizard + admin UI.
 
 **Dev hot-reloads; prod needs a rebuild.** In dev compose, `controller/src/`, `controller/scripts/`, and `radio.liq` are bind-mounted and the controller runs `tsx watch`, so edits restart in-place. In **prod** images `COPY` source at build time, so `restart` reruns the *same baked-in code* — changes need `up -d --build`.
+
+Run heavyweight local validation commands one at a time. Controller router tests spawn a local router and require dependencies installed in `router/`.
 
 ```bash
 docker compose -f docker-compose.dev.yml restart controller  # rarely needed — tsx watch handles src/** edits
@@ -55,7 +59,7 @@ docker compose up -d --build broadcast      # after radio.liq / icecast.xml.temp
 
 ### Validation is the merge gate
 
-The quality matrix in `.github/workflows/ci.yml` runs controller lint plus the full controller test suite; web lint, the full discovered test suite, and a production build; MCP lint; CLI typecheck; and native lint, typecheck, and contracts. It also regenerates the theme-token and schema mirrors and rejects drift. Repository CI/release/security/deploy contracts and release image smoke checks are additional gates for their owning changes.
+The quality matrix in `.github/workflows/ci.yml` runs controller and router lint plus their full test suites; web lint, the full discovered test suite, and a production build; MCP lint; CLI typecheck; and native lint, typecheck, and contracts. It also regenerates the theme-token and schema mirrors and rejects drift. Repository CI/release/security/deploy contracts and release image smoke checks are additional gates for their owning changes.
 
 `controller/`'s `npm test` auto-discovers every `scripts/*.test.ts` and hands the list to Node's built-in runner. **Dropping a test file into `controller/scripts/` is the whole registration step**; `npm test -- <substring>` filters. Prefer `node:test` for new files (per-assertion reporting) over the older plain-script shape (one pass/fail on exit code); both are deliberate. Files run serially by default; `--jobs N`, `--jobs auto` or `TEST_CONCURRENCY=N` opts into parallel files, each with its own temporary state. Multiple name filters remain an OR union. The controller runner always supplies a fresh temporary `STATE_DIR`; use `npm test` rather than invoking Node directly so tests cannot write to the station state. `web/` also has `npm test`: `scripts/run-tests.mjs` discovers `*.test.{ts,tsx,mjs}` under `tests/`, `components/`, `hooks/`, `lib/` and `scripts/`, runs them serially through Node and `tsx`, and supports the same substring filter. New test roots must be added explicitly. Focused web contract commands remain available; `mcp-subwave/` has no separate test suite. If `observatory-scale.test.ts` fails with `SQLITE_IOERR_WRITE`, point `TMPDIR` at real disk (it builds a 200k-track DB).
 
@@ -70,6 +74,8 @@ The one exception is the release PR itself (`develop` → `main`), which has its
 ## Architecture
 
 Four cooperating processes with **file-based IPC** through a shared `state/` dir (mounted at `/var/sub-wave` in containers). This is the load-bearing fact about how the system works — there is no socket or RPC channel between controller and Liquidsoap. The shared `/var/sub-wave` mount in **both** Broadcast and Controller is what makes it work; they must always map to the same host path.
+
+The optional music router (`router/`) serves the same Subsonic contract as direct Navidrome and mounts only its own state directory. The controller sends mixer control commands over Liquidsoap telnet (`broadcast/liquidsoap-control.ts`).
 
 **Controller → Liquidsoap** (Liquidsoap polls; the controller only writes):
 
@@ -117,7 +123,7 @@ Three compose files at the repo root, three deployment shapes:
 
 Two sidecars: **`analyzer`** starts by default (acoustic analysis — lean by default, heavy/CUDA variants available), **`tts-heavy`** is opt-in behind `--profile tts-heavy` (portable CPU Chatterbox + PocketTTS). The fork also publishes a CUDA TTS image for Ark; strict GPU startup and deployment-digest rules are in [`docs/internals/infrastructure.md`](docs/internals/infrastructure.md).
 
-**Image-first pulls, source-build fallback.** Every service references a published image alongside a `build:` block. `up -d` pulls; `build && up -d` rebuilds. Fork release tags publish the exact eleven-image live matrix; the CUDA analyzer is an immutable upstream mirror while CPU and CUDA TTS are separate fork builds. Scans and protected deployment consume digest-qualified references, and Ark's CUDA TTS deployment is bound to the exact same-run `cuda-tts-build-digest` artifact.
+**Image-first pulls, source-build fallback.** Every service references a published image alongside a `build:` block. `up -d` pulls; `build && up -d` rebuilds. Fork release tags publish the exact twelve-image live matrix; the CUDA analyzer is an immutable upstream mirror while CPU and CUDA TTS are separate fork builds. Scans and protected deployment consume digest-qualified references, and Ark's CUDA TTS deployment is bound to the exact same-run `cuda-tts-build-digest` artifact.
 
 **Auto-generated Icecast secrets.** `docker/broadcast-entrypoint.sh` resolves `ICECAST_*_PASSWORD`: env override → persisted `state/icecast-secrets.env` → freshly generated hex, then writes back and exports into liquidsoap's env. The file is read as data (three known keys) and every password must fit a safe character set. To rotate: delete the file and restart `broadcast` — the state root is sticky (1777), so on a root-owned `state/` that delete needs `sudo`.
 
@@ -227,6 +233,7 @@ Firecrawl uses its own saved `search.apiKeys.firecrawl` slot with `SEARCH_API_KE
 - **The other is a per-skill `cron:` timer** (`scheduler.speakSkillCron`). With `djTalkOnlyBetweenTracks` on it claims the one boundary before generating, and a fire that finds it taken stands down until its next cron tick; off, it speaks at once inside the fork's automatic scope for mute provenance and handoff suppression (`broadcast.md`).
 - **A programme plan waits for its episode preparation to settle** (`preparationSettled`), and the greeting uses a plan's angle only while the occurrence and subject it was written from still match (`preparedPlanAngle`); before then it names only a subject the skill already chose (`preparationOpening`). A plan whose tool failed for good is kept honest by its no-subject brief (`NO_SUBJECT_LINE`), so every beat trusts its angle alike (`broadcast.md`, #2321).
 - The opening and closing vocal gates have their own mix floors (`HEAD_`/`TAIL_VOCAL_MIX_FLOOR`); never unify them. Demucs separates with `shifts=0`, so one file gives one verdict (`music.md`, #2237).
+- A new music backend is a router plugin, never a branch in the controller, and every plugin id goes through `router/src/host/ids.ts`. A source switch carries rows across through the existing adoption journal (`music/source-switch.ts`), never a second id-migration path. A selection goes live only once every source answers, and rows a walk held back are kept but out of picks and analysis (`music/held-rows.ts`) until a walk sees them or the operator removes them. While a switch is pending, only rows a walk after it saw are served, and a walk that began before the switch neither prunes nor holds (`docs/internals/music-sources.md`, #2423).
 - The sound map fits UMAP on a seeded sample of at most `SAMPLE_CAP` tracks and places the rest at their nearest sampled neighbours (`music/map-placement.ts`): umap-js's fit memory outgrows the library. An out-of-heap run holds the boot retry, and any other failure holds after one boot retry, until the vector count passes the stale threshold or `SUBWAVE_MAP_HEAP_MB` changes; a manual run is never held (`music/map-projection-policy.ts`, `music.md`, #2314).
 - A prepared artist episode's tracks are one set whichever path builds the catalogue: the mirror and the albums path both judge credits with `music/artist-credit.ts` `creditsArtist`, and once every row it needs carries `album_artist_id` the mirror is trusted when it covers the songs Navidrome counts on the artist's albums; before that walk the pre-column rule (the artist's own rows against that count) stands, so an upgrade never does worse (`music.md`, #2333).
 - A stem window is used only beside a stamp naming the same recording (`head-meta.json`/`tail-meta.json`, written last; `music/stem-provenance.ts`, mirrored in the worker), and with the row's `tracks.file_size`, which `hasWindow` reads itself and every stems request sends the worker to stamp (`analyzer.ts` `withStemSource`). A mismatch is a miss, never an eviction, and a folder from before the stamps matches. A proven tail that did not land leaves `stems_at` unset, up to a bound (`music/stem-stamp-policy.ts`), and accepting a replaced file with a new size clears it (`broadcast.md`).

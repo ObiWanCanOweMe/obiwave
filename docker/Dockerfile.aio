@@ -93,7 +93,7 @@ RUN apt-get update -qq \
  && apt-get upgrade -y \
  && apt-get install -y --no-install-recommends \
         icecast2 sudo openssl curl ca-certificates \
-        iputils-ping \
+        iputils-ping util-linux \
         espeak-ng libsndfile1 ffmpeg \
         python3 python3-venv \
         wget tar xz-utils \
@@ -239,6 +239,15 @@ ENV ANALYZE_PYTHON=/opt/analyzer/venv/bin/python \
 # Expose analyzer pip for maintenance while system python3 keeps precedence.
 # Kokoro and analyzer workers still use their explicit *_PYTHON paths.
 ENV PATH=$PATH:/opt/analyzer/venv/bin
+
+# --- Music router (#692) -----------------------------------------------------
+# Idle until Admin → Music source selects it; the supervisor runs it on
+# loopback. Installed apart from the controller so its dependency tree stays
+# its own, as in the separate subwave-router image.
+WORKDIR /router
+COPY router/package*.json ./
+RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
+COPY router/src ./src
 
 # --- Controller app ---------------------------------------------------------
 WORKDIR /app

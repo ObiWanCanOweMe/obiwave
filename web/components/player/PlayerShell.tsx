@@ -25,6 +25,7 @@ import {
 import { SkinSelectionProvider, type SkinSelection } from '@/components/skins/SkinContext';
 import type { SkinComponent } from '@/components/skins/types';
 import { PlayerCoreProvider, usePlayerAudio, usePlayerFeed } from './PlayerCore';
+import { SkipCheat } from './SkipCheat';
 import { StationPasswordGate, StationReadsProvider, useStationAuth } from './StationGate';
 
 export interface PlayerShellProps {
@@ -208,6 +209,7 @@ function ShellChrome({ skin, contained }: { skin?: SkinComponent; contained: boo
               </Suspense>
             </div>
             <StationPasswordGate required={auth.required} phase={auth.phase} unlock={auth.unlock} savedRejected={auth.savedRejected} solid={false} />
+            {!contained && <SkipCheat disabled={locked} />}
           </>
         )}
       </div>

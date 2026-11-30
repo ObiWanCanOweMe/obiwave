@@ -13,6 +13,7 @@ const serviceImages = new Map([
   ['caddy', 'ghcr.io/obiwancanoweme/subwave-caddy:${SUBWAVE_VERSION:?required}'],
   ['broadcast', 'ghcr.io/obiwancanoweme/subwave-broadcast:${SUBWAVE_VERSION:?required}'],
   ['controller', 'ghcr.io/obiwancanoweme/subwave-controller:${SUBWAVE_VERSION:?required}'],
+  ['router', 'ghcr.io/obiwancanoweme/subwave-router:${SUBWAVE_VERSION:?required}'],
   ['docker-socket-proxy', 'ghcr.io/tecnativa/docker-socket-proxy:0.3.0'],
   ['web', 'ghcr.io/obiwancanoweme/subwave-web:${SUBWAVE_VERSION:?required}'],
   ['tts-heavy', 'ghcr.io/obiwancanoweme/subwave-tts-heavy-cuda:${SUBWAVE_VERSION:?required}'],
@@ -217,6 +218,21 @@ export function validateResolvedPortainerCompose(model) {
     if (service !== 'caddy' && resolvedPorts(configuration).length !== 0) {
       errors.push(`resolved service ${service} must not publish host ports`);
     }
+  }
+
+  const router = services.router;
+  const routerVolumes = router?.volumes ?? [];
+  const routerMount = routerVolumes[0];
+  if (routerVolumes.length !== 1 || routerMount?.type !== 'bind'
+    || routerMount.source !== '/mnt/NVMe/container-data/subwave/state/router'
+    || routerMount.target !== '/var/sub-wave-router') {
+    errors.push('resolved router must mount only its dedicated state directory');
+  }
+  const routerUser = `${services.controller?.environment?.ROUTER_UID}:${services.controller?.environment?.ROUTER_GID}`;
+  if (!/^[1-9][0-9]*:[1-9][0-9]*$/.test(router?.user ?? '') || router.user !== routerUser
+    || JSON.stringify(router.cap_drop) !== '["ALL"]' || !router.security_opt?.includes('no-new-privileges:true')
+    || router.privileged || router.network_mode || router.cap_add?.length) {
+    errors.push('resolved router has invalid runtime isolation');
   }
 
   const analyzer = services.analyzer;

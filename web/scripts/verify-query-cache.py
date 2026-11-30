@@ -33,7 +33,7 @@ FIXTURE_HELPER = pathlib.Path(__file__).with_name("verify-library-fixture.py")
 
 ROW = ".lib-row"
 TITLE = ".lib-title"
-EDIT_BTN = '[title="Edit moods manually"]'
+EDIT_BTN = '[title="Edit infos manually"]'
 BLOCK_BTN = '[title="Never play this on air"]'
 BLOCKED_BADGE = ".lib-btag"
 FLASHED_ROW = ".lib-row.flash"

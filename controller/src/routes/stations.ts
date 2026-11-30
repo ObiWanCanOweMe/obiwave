@@ -8,7 +8,8 @@ import express from 'express';
 import { requireAdmin } from '../middleware/auth.js';
 import { validateBody } from '../middleware/validate.js';
 import { stationCreateSchema, stationRenameSchema, type StationCreate } from '../schemas/station.js';
-import { config, STATE_ROOT } from '../config.js';
+import { STATE_ROOT } from '../config.js';
+import { storedNavidrome } from '../setup/config.js';
 import { envHasNavidrome } from '../setup/firstRun.js';
 import { MAX_STATIONS } from '../stations/pure.js';
 import * as settings from '../settings.js';
@@ -109,16 +110,20 @@ router.post('/stations', requireAdmin, validateBody(stationCreateSchema), async 
   try {
     const { name, mode } = req.body as StationCreate;
     const { id, converted } = await stationMutationGuard.run(
-      () => manager.createStation(STATE_ROOT, {
-        name,
-        mode,
-        currentName: currentName(),
-        currentNavidrome: {
-          url: config.navidrome.url,
-          user: config.navidrome.user,
-          pass: config.navidrome.password,
-        },
-      }),
+      async () => {
+        // In router mode the active connection points to the music router.
+        const navidrome = await storedNavidrome();
+        return manager.createStation(STATE_ROOT, {
+          name,
+          mode,
+          currentName: currentName(),
+          currentNavidrome: {
+            url: navidrome.url,
+            user: navidrome.user,
+            pass: navidrome.password,
+          },
+        });
+      },
       {
         switchOnResult: (result) => result.converted,
         switchOnError: (err) =>

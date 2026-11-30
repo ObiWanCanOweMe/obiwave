@@ -53,7 +53,7 @@ import { LibrarySection } from './settings/LibrarySection';
 import { StationSection } from './settings/StationSection';
 import { ThemeSection } from './settings/ThemeSection';
 import { ListenersSection } from './settings/ListenersSection';
-import { NavidromeSection } from './settings/NavidromeSection';
+import { MusicSourceSection } from './settings/MusicSourceSection';
 import { MusicSelectionSection } from './settings/MusicSelectionSection';
 import {
   useLlmSwapMutation,
@@ -124,7 +124,7 @@ const JUMP_MAX_FRAMES = 60;
 // Defer each expensive section until its first visit, then keep it mounted for
 // the life of SettingsPanel so navigation and search cannot destroy a draft.
 // Nothing here is persisted to TanStack Query or browser storage.
-const RETAINED_DRAFT_SECTIONS = new Set<SectionId>(['music', 'llm', 'tts', 'library']);
+const RETAINED_DRAFT_SECTIONS = new Set<SectionId>(['llm', 'tts', 'library']);
 
 interface RetainedDraftSectionProps {
   section: SectionId;
@@ -724,13 +724,8 @@ export default function SettingsPanel({ hosted = false }: { hosted?: boolean }) 
                 saveSettings={saveSettings} fieldErrors={fieldErrors}
               />
             )}
-            {retainedSections.music && (
-              <RetainedDraftSection
-                section="music" active={activeSection === 'music'} saveSlot={saveSlot}
-                reportDirty={reportDirty} advOpen={!!advOpen.music} setAdvOpen={setSectionAdvOpen}
-              >
-                <NavidromeSection data={data} adminFetch={adminFetch} refresh={refresh} />
-              </RetainedDraftSection>
+            {activeSection === 'music' && (
+              <MusicSourceSection />
             )}
             {activeSection === 'theme' && (
               <ThemeSection
