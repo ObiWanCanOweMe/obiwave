@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
 import {
   resolveVerifierProvenance,
   verifierHealthFields,
@@ -38,5 +39,19 @@ assert.equal(
 assert.deepEqual(verifierHealthFields(provenance), { verifyProvenance: provenance });
 assert.ok(!provenance?.includes(marker));
 assert.ok(!provenance?.includes(dummyUrl));
+
+process.env.NODE_ENV = 'test';
+process.env.SUBWAVE_VERIFY_PROVENANCE = marker;
+process.env.NAVIDROME_URL = dummyUrl;
+const { config } = await import('../src/config.js');
+const { loadNavidromeConfig, saveSetupConfig } = await import('../src/setup/config.js');
+const { ROUTER_CONFIG_PATH, currentSelection, routerStatus, writeRouterConfig, readSelection } = await import('../src/setup/music-source.js');
+const saved = await saveSetupConfig({ music: { mode: 'router', sources: [{ plugin: 'mock', config: {} }] } });
+await assert.rejects(writeRouterConfig(readSelection(saved)), /verifier isolation requires the loopback dummy Subsonic backend/);
+assert.equal(existsSync(ROUTER_CONFIG_PATH), false);
+await assert.rejects(loadNavidromeConfig(), /verifier isolation requires the loopback dummy Subsonic backend/);
+assert.equal(config.navidrome.url, dummyUrl);
+assert.equal(currentSelection().mode, 'navidrome');
+await assert.rejects(routerStatus(), /verifier isolation requires the loopback dummy Subsonic backend/);
 
 console.log('verify provenance tests passed');

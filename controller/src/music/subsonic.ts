@@ -6,6 +6,7 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { extname, isAbsolute, resolve, sep } from 'node:path';
 import { config } from '../config.js';
+import { currentSelection } from '../setup/music-source.js';
 import * as subLog from './subsonic-log.js';
 import * as blocklist from './blocklist.js';
 import * as sceneVocab from './scene-vocab.js';
@@ -326,17 +327,31 @@ export async function search(query, { songCount = 20, songOffset = 0, includeBlo
 // page, not the end of a narrow result set.
 export async function searchPage(
   query,
-  { songCount = 20, songOffset = 0, includeBlocked = false, signal }: { songCount?: number; songOffset?: number; includeBlocked?: boolean; signal?: AbortSignal } = {},
+  { songCount = 20, songOffset = 0, includeBlocked = false, signal, requireComplete = false }:
+  { songCount?: number; songOffset?: number; includeBlocked?: boolean; signal?: AbortSignal; requireComplete?: boolean } = {},
 ): Promise<{ songs: any[]; rawCount: number }> {
-  const r = await call(
-    'search3',
+  const result = await searchResult(
     { query, songCount, songOffset, artistCount: 5, albumCount: 5 },
-    { ...RETRY_FAST_TRANSPORT, signal },
+    { signal, requireComplete },
   );
-  if (includeBlocked && (!r.searchResult3 || typeof r.searchResult3 !== 'object' || (r.searchResult3.song !== undefined && !Array.isArray(r.searchResult3.song)))) throw new Error('Invalid catalogue search response');
-  const raw = r.searchResult3?.song || [];
+  if (includeBlocked && (!result || typeof result !== 'object' || (result.song !== undefined && !Array.isArray(result.song)))) throw new Error('Invalid catalogue search response');
+  const raw = result?.song || [];
   const songs = raw.filter((s) => !isStationArchive(s));
   return { songs: includeBlocked ? songs : blocklist.rejectBlocked(songs), rawCount: raw.length };
+}
+
+// A missing recording is evidence only if every routed backend answered.
+// Require an acknowledgement so an older router cannot mistake the opt-in for
+// an ordinary best-effort search. The extension is never sent to Navidrome.
+async function searchResult(params: Record<string, unknown>, { signal, requireComplete }: { signal?: AbortSignal; requireComplete: boolean }) {
+  const requireRouterComplete = requireComplete && currentSelection().mode === 'router';
+  const result = (await call(
+    'search3',
+    requireRouterComplete ? { ...params, subwaveRequireComplete: 'true' } : params,
+    { ...RETRY_FAST_TRANSPORT, signal },
+  )).searchResult3;
+  if (requireRouterComplete && result?.subwaveComplete !== true) throw new Error('The music router did not confirm a complete catalogue search');
+  return result;
 }
 
 export async function getRandomSongs({ size = 20, genre, fromYear, toYear }: { size?: number; genre?: string; fromYear?: number; toYear?: number } = {}) {
@@ -467,7 +482,7 @@ export async function resolveArtist(name, { artistCount = 10, signal, requireCom
   if (!query) return null;
 
   // 1. Exact index search.
-  const exact = await searchArtists(name, { artistCount, signal });
+  const exact = await searchArtists(name, { artistCount, signal, requireComplete });
   const direct = exact.find((a: any) => normArtist(a.name) === query);
   if (direct) return direct;
 
@@ -480,7 +495,7 @@ export async function resolveArtist(name, { artistCount = 10, signal, requireCom
   for (const token of [...new Set(tokens)].slice(0, RESOLVE_ARTIST_MAX_TOKEN_SEARCHES)) {
     if (signal?.aborted) { if (requireComplete) signal.throwIfAborted(); break; }
     try {
-      for (const a of await searchArtists(token, { artistCount, signal })) {
+      for (const a of await searchArtists(token, { artistCount, signal, requireComplete })) {
         candidates.set(a.id, a);
       }
     } catch (error) { if (requireComplete) throw error; }
@@ -531,6 +546,13 @@ export async function supportsSonicSimilarity(): Promise<boolean> {
   }
   sonicExtCache = { ok, at: Date.now() };
   return ok;
+}
+
+// Both caches above describe ONE server. A music-source switch (#692) points
+// this client at a different library, so they are dropped with it.
+export function clearServerCaches(): void {
+  genresCache = null;
+  sonicExtCache = null;
 }
 
 export async function getSonicSimilarTracks(id, { count = 20 } = {}) {
@@ -731,13 +753,12 @@ export async function getArtist(id, { signal }: { signal?: AbortSignal } = {}) {
   return r.artist || null;
 }
 
-export async function searchArtists(query, { artistCount = 5, signal }: { artistCount?: number; signal?: AbortSignal } = {}) {
-  const r = await call(
-    'search3',
+export async function searchArtists(query, { artistCount = 5, signal, requireComplete = false }: { artistCount?: number; signal?: AbortSignal; requireComplete?: boolean } = {}) {
+  const result = await searchResult(
     { query, artistCount, albumCount: 0, songCount: 0 },
-    { ...RETRY_FAST_TRANSPORT, signal },
+    { signal, requireComplete },
   );
-  return r.searchResult3?.artist || [];
+  return result?.artist || [];
 }
 
 // Last.fm crowd tags for an artist, lowercased and trimmed — enrichment for

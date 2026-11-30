@@ -116,10 +116,10 @@ jobs:
             RECOVERY_MODE=sealed
             RESOLVED_PARTIAL_RECOVERY_MANIFEST="$PARTIAL_RECOVERY_MANIFEST"
           fi
-          RECOVERY_MODE="$RECOVERY_MODE" RESOLVED_RECOVERY_MANIFEST="$RESOLVED_RECOVERY_MANIFEST" \
+          RELEASE_TAG="$RELEASE_TAG" RECOVERY_MODE="$RECOVERY_MODE" RESOLVED_RECOVERY_MANIFEST="$RESOLVED_RECOVERY_MANIFEST" \
             node --input-type=module <<'NODE' >> "$GITHUB_OUTPUT"
           import { readFile } from 'node:fs/promises';
-          import { EXPECTED_IMAGES } from './scripts/security/trivy-policy.mjs';
+          import { expectedImagesForRelease } from './scripts/security/trivy-policy.mjs';
           const scanner = JSON.parse(await readFile('security/trivy-scanner.json', 'utf8'));
           const keys = ['schemaVersion', 'version', 'imageRef'];
           if (scanner === null || typeof scanner !== 'object' || Array.isArray(scanner)
@@ -132,7 +132,7 @@ jobs:
           console.log(`scanner_version=${scanner.version}`);
           let images;
           if (process.env.RECOVERY_MODE === 'none') {
-            images = EXPECTED_IMAGES;
+            images = expectedImagesForRelease(process.env.RELEASE_TAG);
           } else if (['static', 'sealed'].includes(process.env.RECOVERY_MODE)) {
             const manifest = JSON.parse(
               await readFile(process.env.RESOLVED_RECOVERY_MANIFEST, 'utf8'),

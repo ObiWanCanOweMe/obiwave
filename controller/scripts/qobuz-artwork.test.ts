@@ -5,6 +5,8 @@ import { initializeQobuz, qobuzCache } from '../src/music/qobuz/runtime.js';
 import { router } from '../src/routes/public.js';
 import { queue } from '../src/broadcast/queue.js';
 import * as settings from '../src/settings.js';
+import { config } from '../src/config.js';
+import { currentSelection, setCurrentSelection } from '../src/setup/music-source.js';
 import express from 'express';
 import { writeFile } from 'node:fs/promises';
 import type { AddressInfo } from 'node:net';
@@ -19,6 +21,31 @@ test('artwork accepts only bounded raster data and never private destinations', 
   await assert.rejects(fetchQobuzArtwork('https://127.0.0.1/art.png', undefined, transport));
   assert.equal(await fetchQobuzArtwork('https://media.example/art.png', undefined, async () => ({ status: 200, headers: {}, body: (async function* () { yield Buffer.from('<svg><script/>'); })() })), null);
 });
+
+test('a router track with a Qobuz-like id gets artwork from its plugin', async () => {
+  const app = express();
+  app.get('/rest/getCoverArt', (req, res) => {
+    if (req.query.id !== 'qobuz-123') return res.status(404).end();
+    res.type('image/png').send(png);
+  });
+  app.use(router);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>(resolve => server.once('listening', resolve));
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  const oldUrl = config.navidrome.url;
+  const oldSelection = currentSelection();
+  config.navidrome.url = base;
+  setCurrentSelection({ mode: 'router', merge: false, sources: [] });
+  try {
+    const cover = await fetch(`${base}/cover/qobuz-123`);
+    assert.equal(cover.status, 200);
+    assert.deepEqual(Buffer.from(await cover.arrayBuffer()), png);
+  } finally {
+    config.navidrome.url = oldUrl;
+    setCurrentSelection(oldSelection);
+    server.close();
+  }
+});
 test('existing web and native clients can display account-owned art on a locked station', async () => {
   await settings.load(); await initializeQobuz(() => queue.qobuzReferences());
   const partial = await qobuzCache.reserve(4); await writeFile(partial.path, 'data');
@@ -28,6 +55,7 @@ test('existing web and native clients can display account-owned art on a locked 
   const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
   try {
     const cover = await fetch(`${base}/cover/qobuz%3A123`); assert.equal(cover.status, 200); assert.deepEqual(Buffer.from(await cover.arrayBuffer()), png);
+    assert.equal((await fetch(`${base}/cover/qobuz-123`)).status, 200);
     await settings.update({ privacy: { privatePlayer: true, password: 'station-password' } });
     // Exercise the unchanged client helpers: neither attaches the station password.
     const tsx = fileURLToPath(new URL('../node_modules/tsx/dist/loader.mjs', import.meta.url));

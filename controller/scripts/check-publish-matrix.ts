@@ -25,7 +25,7 @@
 //
 // scripts/check-publish-matrix.test.ts pins each rule and runs it against the
 // real workflow. The fork keeps one exact release tag per image; repository
-// workflow contracts additionally enforce its exact ten builds plus one mirror.
+// workflow contracts additionally enforce its exact eleven builds plus one mirror.
 
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -903,12 +903,16 @@ test('scanner resolve-tag materializes and validates a sealed manifest as valid 
   assert.doesNotMatch(output, new RegExp(sealedRecoveryV16B64));
 });
 
-test('scanner resolve-tag emits the exact live eleven-image set outside recovery', async () => {
-  const { result, output } = await runResolveTag({
-    REQUESTED_TAG: 'v1.7.0-obiwave.2',
-  });
-  assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(resolveOutputJson(output, 'images'), POLICY_IMAGES);
+test('scanner resolve-tag includes the router from v1.35 without changing earlier scan matrices', async () => {
+  for (const [tag, images] of [
+    ['v1.7.0-obiwave.2', POLICY_IMAGES.filter((image) => image !== 'subwave-router')],
+    ['v1.34.0-obiwave.1', POLICY_IMAGES.filter((image) => image !== 'subwave-router')],
+    ['v1.35.0-obiwave.1', POLICY_IMAGES],
+  ]) {
+    const { result, output } = await runResolveTag({ REQUESTED_TAG: tag });
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(resolveOutputJson(output, 'images'), images, tag);
+  }
 });
 
 test('sealed manifest resolution rejects mixed, incomplete, escaped, and mismatched recovery inputs', async () => {
@@ -1145,7 +1149,7 @@ test('release tag concurrency never cancels an in-flight publication', () => {
   assert.match(publish, /concurrency:\s*\n\s+group: publish-images-\$\{\{ github\.ref_name \}\}\s*\n\s+cancel-in-progress: false/);
 });
 
-test('all eleven exact tags pass a complete preflight before any build starts', () => {
+test('all twelve exact tags pass a complete preflight before any build starts', () => {
   const preflightStart = publish.indexOf('  tag-preflight:');
   const buildStart = publish.indexOf('  build:');
   const deployStart = publish.indexOf('  deploy-production:');
@@ -1161,6 +1165,7 @@ test('all eleven exact tags pass a complete preflight before any build starts', 
     'subwave-broadcast',
     'subwave-controller',
     'subwave-web',
+    'subwave-router',
     'subwave-aio',
     'subwave-aio-heavy',
     'subwave-tts-heavy',
@@ -1173,7 +1178,7 @@ test('all eleven exact tags pass a complete preflight before any build starts', 
   assert.doesNotMatch(build, /assert-image-tag-absent/);
 });
 
-test('release publication builds the exact CPU and CUDA Chatterbox images', () => {
+test('release publication builds the router and the exact CPU and CUDA Chatterbox images', () => {
   const build = jobBlock(publish, 'build');
   const matrix = build.slice(build.indexOf('      matrix:'), build.indexOf('    steps:'));
   const images = [...matrix.matchAll(/^          - image: ([^\n]+)$/gm)]
@@ -1184,6 +1189,7 @@ test('release publication builds the exact CPU and CUDA Chatterbox images', () =
     'subwave-broadcast',
     'subwave-controller',
     'subwave-web',
+    'subwave-router',
     'subwave-aio',
     'subwave-aio-heavy',
     'subwave-tts-heavy',
@@ -1194,6 +1200,10 @@ test('release publication builds the exact CPU and CUDA Chatterbox images', () =
   assert.match(
     matrix,
     /          - image: subwave-tts-heavy\n            dockerfile: docker\/Dockerfile\.tts-heavy\n            platforms: linux\/amd64\n          - image: subwave-tts-heavy-cuda\n            dockerfile: docker\/Dockerfile\.tts-heavy\n            platforms: linux\/amd64\n            build_args: \|\n              CHATTERBOX_TORCH_INDEX_URL=https:\/\/download\.pytorch\.org\/whl\/cu124\n/,
+  );
+  assert.match(
+    matrix,
+    /          - image: subwave-router\n            dockerfile: docker\/Dockerfile\.router\n            platforms: linux\/amd64,linux\/arm64\n/,
   );
   assert.doesNotMatch(matrix, /subwave-analyzer-cuda/);
 });
@@ -1227,12 +1237,13 @@ test('the exact CUDA TTS build digest is handed directly to deployment', () => {
   );
 });
 
-test('aggregate vulnerability policy requires the exact eleven-image release set', () => {
+test('aggregate vulnerability policy requires the exact twelve-image release set', () => {
   assert.deepEqual(POLICY_IMAGES, [
     'subwave-caddy',
     'subwave-broadcast',
     'subwave-controller',
     'subwave-web',
+    'subwave-router',
     'subwave-aio',
     'subwave-aio-heavy',
     'subwave-tts-heavy',

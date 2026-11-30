@@ -11,6 +11,7 @@ export const EXPECTED_IMAGES = Object.freeze([
   'subwave-broadcast',
   'subwave-controller',
   'subwave-web',
+  'subwave-router',
   'subwave-aio',
   'subwave-aio-heavy',
   'subwave-tts-heavy',
@@ -20,8 +21,16 @@ export const EXPECTED_IMAGES = Object.freeze([
   'subwave-analyzer-cuda',
 ]);
 
+const LEGACY_IMAGES = Object.freeze(EXPECTED_IMAGES.filter((image) => image !== 'subwave-router'));
+
+export function expectedImagesForRelease(tag) {
+  const [major, minor] = parseForkTag(tag).version.split('.').map(Number);
+  return major > 1 || (major === 1 && minor >= 35) ? EXPECTED_IMAGES : LEGACY_IMAGES;
+}
+
 export const CANONICAL_IMAGE_NAMESPACE = 'ghcr.io/obiwancanoweme';
 export const PINNED_CUDA_IMAGE_DIGESTS = Object.freeze({
+  'v1.35.0-obiwave.1': 'sha256:d795ae1840597cc676762871235a55fe7c15dbded4a70671bf206c0959a3bf3e',
   'v1.34.0-obiwave.1': 'sha256:a0874a8800574d2291371773360632242548f38893171856441b086145e1c8e1',
   'v1.33.0-obiwave.1': 'sha256:8f4bf4c0e06489990c083976ce01449e216bb40d44f02eaf485d7daa29ac2b6c',
   'v1.32.0-obiwave.1': 'sha256:06ef1d4be402766a756f04597fc222c439b7e5025d5440fb4375d1dc722c55fd',
@@ -772,7 +781,7 @@ async function resolveCliExpectedImages({
   partialRecoveryManifestPath,
   scannerPath,
 }) {
-  if (!recoveryManifestPath) return EXPECTED_IMAGES;
+  if (!recoveryManifestPath) return expectedImagesForRelease(tag);
   const { loadRecoveryManifest, loadSealedRecoveryManifest } = await import(
     '../release/recovery-manifest.mjs'
   );

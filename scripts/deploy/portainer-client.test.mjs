@@ -337,6 +337,29 @@ test('CUDA TTS Portainer reads cap every request timeout by the monotonic deadli
   assert.deepEqual(timeouts, [15_000, 5_000]);
 });
 
+test('an unhealthy router restores a snapshot without a router', async () => {
+  const manifests = [];
+  const client = {
+    snapshotStack: async () => ({ Env: oldEnv, StackFileContent: oldFile }),
+    updateStack: async ({ StackFileContent }) => { manifests.push(StackFileContent); },
+    verifyAnalyzerDeployment: async () => {},
+    verifyRouterDeployment: async () => {
+      assert.equal(manifests.length, 1);
+      throw new DeploymentVerificationError('Router is not running the healthy release image');
+    },
+  };
+  await assert.rejects(deployWithRollback({
+    client,
+    manifest: releaseManifest + '  router:\n    image: ghcr.io/obiwancanoweme/subwave-router:${SUBWAVE_VERSION:?required}\n',
+    targetVersion: 'v1.35.0-obiwave.1',
+    healthUrl: 'https://radio.example/health',
+    streamUrl: 'https://radio.example/stream.mp3',
+    fetchImpl: async (url) => url.endsWith('/health') ? jsonResponse({ status: 'on-air' }) : streamResponse(),
+    attempts: 1,
+  }), (error) => error instanceof DeploymentRolledBackError && /Router/.test(error.cause.message));
+  assert.equal(manifests[1], oldFile);
+});
+
 test('analyzer verification failure enters the existing verified rollback path', async () => {
   assert.equal(typeof DeploymentVerificationError, 'function');
   const releases = [];

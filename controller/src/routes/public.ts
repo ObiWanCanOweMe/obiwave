@@ -23,6 +23,7 @@ import { currentStarve } from '../broadcast/music-starve.js';
 import { advertisedBufferSeconds } from '../broadcast/stream-mounts.js';
 import { getSetupStatusSync } from '../setup/firstRun.js';
 import { advertisedMounts } from '../setup/hosted.js';
+import { currentSelection } from '../setup/music-source.js';
 import { clockDisplay, getStationTimezone, zonedParts } from '../time.js';
 import { composeBoothFeed } from '../broadcast/booth-carry.js';
 import { publicQueueState, publicSessionTurn } from '../util/public-feed.js';
@@ -114,7 +115,11 @@ const coverCache = new Map<string, { buf: Buffer; contentType: string }>();
 
 router.get('/cover/:id', async (req, res) => {
   const { id } = req.params;
-  if (/^qobuz[:-]\d{1,20}$/.test(id)) {
+  // The legacy dash alias is valid only for a direct library. A router
+  // plugin can publish that same ID, while a colon is outside its ID grammar.
+  const qobuzId = /^qobuz:\d{1,20}$/.test(id);
+  const legacyQobuzId = currentSelection().mode === 'navidrome' && /^qobuz-\d{1,20}$/.test(id);
+  if (qobuzId || legacyQobuzId) {
     // Covers follow the existing public artwork policy. Current web/native
     // image helpers omit the station password; audio/settings keep their gates.
     try {

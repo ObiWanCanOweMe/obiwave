@@ -6,6 +6,9 @@ Loaded when working under `web/`. Station-wide architecture lives in the root `C
 
 Next.js App Router + Tailwind. Before upgrading dependencies, read
 [`DEPENDENCIES.md`](DEPENDENCIES.md) for peer compatibility limits and security overrides.
+
+- Listeners never get a skip: `PlayerCore.tsx` passes `useMediaSession` no `onSkip`, so a stray AirPods double-tap can't skip for everyone. The skip cheat code (`components/player/SkipCheat.tsx`, ↑ ↑ ↓ ↓ B A typed, or swiped then two taps) is the admin's shortcut, not a listener skip: it sends only the credentials stored from `/admin` to the admin-only `/dj/skip`, targeted with `expectId`, and sends nothing without them.
+
 Routes:
 
 - `/` — `PlayerApp` or `Landing`, chosen at request time by `SUBWAVE_HOMEPAGE` (`player` default).

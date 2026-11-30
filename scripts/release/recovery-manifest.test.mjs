@@ -377,6 +377,7 @@ test('historical recovery images stay bound to their approved record after live 
     'subwave-broadcast',
     'subwave-controller',
     'subwave-web',
+    'subwave-router',
     'subwave-aio',
     'subwave-aio-heavy',
     'subwave-tts-heavy',

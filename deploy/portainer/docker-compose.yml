@@ -109,6 +109,9 @@ services:
       # Probed, then a local venv; falls through cleanly to NULL analysis if
       # neither is reachable. (tts-heavy is TTS-only; no analyzer there.)
       - ANALYZE_URL=${ANALYZE_URL:-http://analyzer:8080}
+      - MUSIC_ROUTER_URL=${MUSIC_ROUTER_URL:-http://router:4534}
+      - ROUTER_UID=${ROUTER_UID:-1000}
+      - ROUTER_GID=${ROUTER_GID:-1000}
       # Per-container CPU/memory for the admin Stats page (GET /system) is read
       # from the docker-socket-proxy sidecar over TCP — the controller never
       # touches the raw Docker socket. Unset this to disable the panel.
@@ -129,6 +132,36 @@ services:
       timeout: 5s
       retries: 6
       start_period: 20s
+
+  # Idle for direct Navidrome. Plugins receive only their own state directory
+  # and explicitly scoped source settings. Never mount the station root here.
+  router:
+    image: ghcr.io/obiwancanoweme/subwave-router:${SUBWAVE_VERSION:?required}
+    container_name: sub-wave-router
+    restart: unless-stopped
+    logging: *default-logging
+    user: "${ROUTER_UID:-1000}:${ROUTER_GID:-1000}"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: ${ROUTER_MEM_LIMIT:-512m}
+    environment:
+      - TZ=${TZ:-Europe/London}
+      - JELLYFIN_URL=${JELLYFIN_URL:-}
+      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY:-}
+      - JELLYFIN_USER=${JELLYFIN_USER:-}
+      - PLEX_URL=${PLEX_URL:-}
+      - PLEX_TOKEN=${PLEX_TOKEN:-}
+      - PLEX_SECTION=${PLEX_SECTION:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - /mnt/NVMe/container-data/subwave/state/router:/var/sub-wave-router
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4534/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 3s
+      retries: 4
+      start_period: 10s
 
   # -------------------------------------------------------------------------
   # DOCKER-SOCKET-PROXY — locked-down Docker API for the Stats system panel

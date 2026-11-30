@@ -54,6 +54,17 @@ const validResolved = {
       ],
     },
     web: {},
+    controller: { environment: { ROUTER_UID: '1000', ROUTER_GID: '1000' } },
+    router: {
+      user: '1000:1000',
+      cap_drop: ['ALL'],
+      security_opt: ['no-new-privileges:true'],
+      volumes: [{
+        type: 'bind',
+        source: '/mnt/NVMe/container-data/subwave/state/router',
+        target: '/var/sub-wave-router',
+      }],
+    },
     'tts-heavy': {
       image: 'ghcr.io/obiwancanoweme/subwave-tts-heavy-cuda:v1.0.0-obiwave.1',
       command: ttsCudaGateCommand,
@@ -134,6 +145,8 @@ services:
       - *state-mount
     healthcheck:
       test: ["CMD-SHELL", "curl -f http://localhost:7701/health"]
+  router:
+    image: ghcr.io/obiwancanoweme/subwave-router:\${SUBWAVE_VERSION:?required}
   docker-socket-proxy:
     image: ghcr.io/tecnativa/docker-socket-proxy:0.3.0
     logging: *default-logging
@@ -857,4 +870,18 @@ test('all Compose analyzer services receive the same custom download cap as the 
 test('Ark keeps TTS models resident for its strict CUDA readiness contract', () => {
   const manifest = readFileSync(new URL('../../deploy/portainer/docker-compose.yml', import.meta.url), 'utf8');
   assert.match(manifest, /TTS_HEAVY_IDLE_UNLOAD_S: "0"/);
+});
+
+test('resolved Portainer policy keeps router plugins away from station secrets', () => {
+  const resolved = structuredClone(validResolved);
+  resolved.services.router.volumes.push({
+    type: 'bind',
+    source: '/mnt/NVMe/container-data/subwave/state',
+    target: '/var/sub-wave',
+  });
+  resolved.services.router.user = '0:0';
+  assert.deepEqual(validator.validateResolvedPortainerCompose(resolved), [
+    'resolved router must mount only its dedicated state directory',
+    'resolved router has invalid runtime isolation',
+  ]);
 });

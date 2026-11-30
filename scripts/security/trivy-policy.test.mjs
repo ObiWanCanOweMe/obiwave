@@ -8,6 +8,7 @@ import { execFile } from 'node:child_process';
 
 import {
   EXPECTED_IMAGES,
+  expectedImagesForRelease,
   loadReports,
   PINNED_CUDA_IMAGE_DIGESTS,
   PolicyValidationError,
@@ -26,7 +27,10 @@ const V16_REVISION_4_TAG = 'v1.6.0-obiwave.4';
 const V17_TAG = 'v1.7.0-obiwave.1';
 const V17_REVISION_2_TAG = 'v1.7.0-obiwave.2';
 const V18_TAG = 'v1.8.0-obiwave.1';
+const V135_TAG = 'v1.35.0-obiwave.1';
+const V135_CUDA_DIGEST = 'sha256:d795ae1840597cc676762871235a55fe7c15dbded4a70671bf206c0959a3bf3e';
 const TAG = V13_TAG;
+const LEGACY_IMAGES = expectedImagesForRelease(TAG);
 const IMAGE_NAMESPACE = 'ghcr.io/obiwancanoweme';
 const V13_CUDA_DIGEST = 'sha256:c6964797b8a88dd2fa9291778543c27594350aba84c7c2f2d25560cd5150bb72';
 const V15_CUDA_DIGEST = 'sha256:a69d2f866eb9d991a69212b5605c15a3631d4d21cec8c4608a6cb29f9d7c9cc2';
@@ -165,7 +169,7 @@ function reportEntry(image, vulnerabilities = [], options = {}) {
 
 function cleanReports(options = {}) {
   return Object.fromEntries(
-    EXPECTED_IMAGES.map((image) => [image, reportEntry(image, [], options)]),
+    expectedImagesForRelease(options.tag ?? TAG).map((image) => [image, reportEntry(image, [], options)]),
   );
 }
 
@@ -258,7 +262,7 @@ test('all 47 exact pinned TTS CUDA findings pass full policy validation', () => 
     record.images.includes('subwave-tts-heavy-cuda'));
   const reports = cleanReports({ tag: V17_TAG, cudaDigest: V17_CUDA_DIGEST });
 
-  for (const image of EXPECTED_IMAGES) {
+  for (const image of LEGACY_IMAGES) {
     const scopedTuples = new Set(
       acceptanceRecords
         .filter((record) => record.images.includes(image))
@@ -283,7 +287,7 @@ test('all 47 exact pinned TTS CUDA findings pass full policy validation', () => 
     tag: V17_TAG,
     reports,
     acceptance: manifest(acceptanceRecords),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: new Date('2026-08-11T12:00:00.000Z'),
   });
 
@@ -437,7 +441,7 @@ test('reduced exact v1.7 eleven-report replay passes with the reviewed CVE-2026-
     tag: V17_TAG,
     reports,
     acceptance: manifest(acceptanceSubset),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: new Date(v17ReplayFixture.now),
   });
   assert.equal(summary.imageCount, 11);
@@ -451,7 +455,7 @@ test('clean eleven-image matrix returns a deterministic empty summary', () => {
     tag: TAG,
     reports: cleanReports(),
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -474,7 +478,7 @@ test('a clean Trivy result may omit the Vulnerabilities property', () => {
     tag: TAG,
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -490,7 +494,7 @@ test('a finding is accepted only at its exact image, package, and installed vers
     tag: TAG,
     reports,
     acceptance: manifest([acceptance()]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -525,7 +529,7 @@ test('an unaccepted Critical or High occurrence fails with its normalized scope'
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -549,7 +553,7 @@ test('expired, over-90-day, malformed, and duplicate acceptance records are all 
       acceptance(),
       acceptance(),
     ]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -569,7 +573,7 @@ test('reports and acceptance scopes cannot name an image outside the required ma
   const error = validationError({
     reports,
     acceptance: manifest([acceptance({ images: ['subwave-surprise'] })]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -588,7 +592,7 @@ test('package or installed-version mismatches leave the finding unaccepted and t
     const error = validationError({
       reports,
       acceptance: manifest([scopedAcceptance]),
-      expectedImages: EXPECTED_IMAGES,
+      expectedImages: LEGACY_IMAGES,
       now: NOW,
     });
 
@@ -601,7 +605,7 @@ test('an acceptance that matches no current finding is rejected as orphaned', ()
   const error = validationError({
     reports: cleanReports(),
     acceptance: manifest([acceptance()]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -618,7 +622,7 @@ test('every image scope in a multi-image acceptance must match a current finding
     acceptance: manifest([acceptance({
       images: ['subwave-controller', 'subwave-web', 'subwave-caddy'],
     })]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -654,7 +658,7 @@ test('every required image must have one report', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -672,7 +676,7 @@ test('an unreadable report is a policy failure rather than an empty result', () 
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -690,7 +694,7 @@ test('a scanner error marker fails even when a parseable report exists', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -708,7 +712,7 @@ test('missing scan status and scan metadata that omits Critical or High fail clo
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -727,7 +731,7 @@ test('a malformed Trivy result cannot masquerade as a clean scan', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -741,7 +745,7 @@ test('a null Trivy Results value cannot masquerade as a clean scan', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -755,7 +759,7 @@ test('an empty Trivy Results array cannot masquerade as a clean scan', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -771,7 +775,7 @@ test('a vulnerability with missing Severity is rejected as malformed', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -788,7 +792,7 @@ test('a vulnerability with non-string Severity is rejected as malformed', () => 
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -805,7 +809,7 @@ test('a foreign registry cannot impersonate the canonical release image', () => 
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -821,7 +825,7 @@ test('scan status identity must equal the report artifact identity', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -838,7 +842,7 @@ test('the CUDA mirror report must carry the policy-pinned repository digest', ()
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -854,7 +858,7 @@ test('a CUDA platform image ID cannot substitute for the pinned repository diges
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -863,6 +867,7 @@ test('a CUDA platform image ID cannot substitute for the pinned repository diges
 });
 
 test('each supported release accepts only its pinned CUDA repository digest', () => {
+  assert.equal(PINNED_CUDA_IMAGE_DIGESTS[V135_TAG], V135_CUDA_DIGEST);
   assert.equal(PINNED_CUDA_IMAGE_DIGESTS['v1.34.0-obiwave.1'], 'sha256:a0874a8800574d2291371773360632242548f38893171856441b086145e1c8e1');
   assert.equal(PINNED_CUDA_IMAGE_DIGESTS['v1.33.0-obiwave.1'], 'sha256:8f4bf4c0e06489990c083976ce01449e216bb40d44f02eaf485d7daa29ac2b6c');
   assert.equal(PINNED_CUDA_IMAGE_DIGESTS['v1.32.0-obiwave.1'], 'sha256:06ef1d4be402766a756f04597fc222c439b7e5025d5440fb4375d1dc722c55fd');
@@ -880,6 +885,7 @@ test('each supported release accepts only its pinned CUDA repository digest', ()
     [V17_TAG, V17_CUDA_DIGEST],
     [V17_REVISION_2_TAG, V17_REVISION_2_CUDA_DIGEST],
     [V18_TAG, V18_CUDA_DIGEST],
+    [V135_TAG, V135_CUDA_DIGEST],
     ['v1.34.0-obiwave.1', 'sha256:a0874a8800574d2291371773360632242548f38893171856441b086145e1c8e1'],
     ['v1.33.0-obiwave.1', 'sha256:8f4bf4c0e06489990c083976ce01449e216bb40d44f02eaf485d7daa29ac2b6c'],
     ['v1.32.0-obiwave.1', 'sha256:06ef1d4be402766a756f04597fc222c439b7e5025d5440fb4375d1dc722c55fd'],
@@ -889,10 +895,10 @@ test('each supported release accepts only its pinned CUDA repository digest', ()
       tag,
       reports: cleanReports({ tag, cudaDigest }),
       acceptance: manifest(),
-      expectedImages: EXPECTED_IMAGES,
+      expectedImages: expectedImagesForRelease(tag),
       now: NOW,
     });
-    assert.equal(summary.imageCount, 11);
+    assert.equal(summary.imageCount, tag === V135_TAG ? 12 : 11);
   }
 });
 
@@ -913,6 +919,7 @@ test('cross-release CUDA digests fail closed', () => {
     [V17_TAG, V16_CUDA_DIGEST],
     [V17_REVISION_2_TAG, V16_CUDA_DIGEST],
     [V18_TAG, V17_CUDA_DIGEST],
+    [V135_TAG, V18_CUDA_DIGEST],
     ['v1.34.0-obiwave.1', V18_CUDA_DIGEST],
     ['v1.33.0-obiwave.1', V18_CUDA_DIGEST],
     ['v1.32.0-obiwave.1', V18_CUDA_DIGEST],
@@ -923,10 +930,10 @@ test('cross-release CUDA digests fail closed', () => {
       tag,
       reports: cleanReports({ tag, cudaDigest }),
       acceptance: manifest(),
-      expectedImages: EXPECTED_IMAGES,
+      expectedImages: expectedImagesForRelease(tag),
       now: NOW,
     });
-    assert.ok(violationCodes(error).includes('cuda-digest-mismatch'));
+    assert.deepEqual(violationCodes(error), ['cuda-digest-mismatch']);
   }
 });
 
@@ -936,7 +943,7 @@ test('an unknown fork release tag cannot bypass CUDA identity policy', () => {
     tag,
     reports: cleanReports({ tag, cudaDigest: V15_CUDA_DIGEST }),
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
   assert.ok(violationCodes(error).includes('unsupported-cuda-release'));
@@ -951,7 +958,7 @@ test('no-fix cannot accept a finding for which the scanner reports a fix', () =>
   const error = validationError({
     reports,
     acceptance: manifest([acceptance()]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -966,7 +973,7 @@ test('upstream-mirror is restricted to the exact mirrored CUDA image', () => {
   const error = validationError({
     reports,
     acceptance: manifest([acceptance({ disposition: 'upstream-mirror' })]),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -984,7 +991,7 @@ test('findings are sorted by a stable normalized key', () => {
   const error = validationError({
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
 
@@ -998,21 +1005,21 @@ test('the report loader requires matching raw JSON and status files for the requ
   const directory = await mkdtemp(join(tmpdir(), 'subwave-trivy-policy-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
 
-  for (const image of EXPECTED_IMAGES) {
+  for (const image of LEGACY_IMAGES) {
     await writeFile(join(directory, `${image}.json`), JSON.stringify(trivyReport(image)));
     await writeFile(join(directory, `${image}.status.json`), JSON.stringify(scanStatus(image)));
   }
 
   const reports = await loadReports({
     reportsDirectory: directory,
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     tag: TAG,
   });
   const summary = validateReports({
     tag: TAG,
     reports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
   assert.equal(summary.imageCount, 11);
@@ -1025,13 +1032,13 @@ test('the report loader requires matching raw JSON and status files for the requ
   );
   const mismatchedReports = await loadReports({
     reportsDirectory: directory,
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     tag: TAG,
   });
   const error = validationError({
     reports: mismatchedReports,
     acceptance: manifest(),
-    expectedImages: EXPECTED_IMAGES,
+    expectedImages: LEGACY_IMAGES,
     now: NOW,
   });
   assert.ok(violationCodes(error).includes('unreadable-report'));
@@ -1165,15 +1172,16 @@ test('the CLI rejects a recovery whose historical name or order drifts', async (
   );
 });
 
-test('the CLI emits a machine-readable summary and exits nonzero on a missing report', async (t) => {
+test('the CLI includes the router in the v1.35 summary and rejects a missing router report', async (t) => {
   const directory = await mkdtemp(join(tmpdir(), 'subwave-trivy-cli-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
   const acceptancePath = join(directory, 'acceptance.json');
   await writeFile(acceptancePath, JSON.stringify(manifest()));
 
   for (const image of EXPECTED_IMAGES) {
-    await writeFile(join(directory, `${image}.json`), JSON.stringify(trivyReport(image)));
-    await writeFile(join(directory, `${image}.status.json`), JSON.stringify(scanStatus(image)));
+    const { report, status } = reportEntry(image, [], { tag: V135_TAG, cudaDigest: V135_CUDA_DIGEST });
+    await writeFile(join(directory, `${image}.json`), JSON.stringify(report));
+    await writeFile(join(directory, `${image}.status.json`), JSON.stringify(status));
   }
 
   const script = new URL('./trivy-policy.mjs', import.meta.url);
@@ -1181,24 +1189,24 @@ test('the CLI emits a machine-readable summary and exits nonzero on a missing re
     script.pathname,
     '--reports', directory,
     '--acceptance', acceptancePath,
-    '--tag', TAG,
+    '--tag', V135_TAG,
   ]);
   const passingSummary = JSON.parse(passing.stdout);
   assert.equal(passingSummary.result, 'pass');
-  assert.equal(passingSummary.imageCount, 11);
+  assert.equal(passingSummary.imageCount, 12);
   assert.equal(passingSummary.unacceptedCount, 0);
 
-  await rm(join(directory, 'subwave-web.json'));
+  await rm(join(directory, 'subwave-router.json'));
   await assert.rejects(
     execFileAsync(process.execPath, [
       script.pathname,
       '--reports', directory,
       '--acceptance', acceptancePath,
-      '--tag', TAG,
+      '--tag', V135_TAG,
     ]),
     (error) => {
       assert.notEqual(error.code, 0);
-      assert.match(error.stderr, /subwave-web/);
+      assert.match(error.stderr, /subwave-router/);
       assert.match(error.stderr, /missing|unreadable/i);
       return true;
     },

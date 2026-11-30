@@ -51,6 +51,15 @@ resolve_state_dir() {
 
 log() { echo "[subwave-aio] $*" >&2; }
 
+# The music router's uid (#692), shared with the controller, which hands it
+# state/router/config.json and data/ (setup/music-source.ts). Unlike the
+# compose service, the router here shares the whole container filesystem, so
+# its default must not be 1000: that is the usual owner of the host folder
+# mounted at /var/sub-wave, and an owner of a sticky directory may delete or
+# rename anything in it. A uid no host account uses keeps plugin code to
+# state/router/data. Set ROUTER_UID/ROUTER_GID to override.
+export ROUTER_UID="${ROUTER_UID:-4534}" ROUTER_GID="${ROUTER_GID:-4534}"
+
 # ---------------------------------------------------------------------------
 # Shared state bootstrap — same functions, list and messages as
 # docker/broadcast-entrypoint.sh, which carries the full rationale (#1300 bug
@@ -626,8 +635,36 @@ run_controller() {
 	       SOUNDS_DIR=/sounds \
 	       LIQUIDSOAP_HOST=127.0.0.1 \
 	       ICECAST_STATUS_URL=http://127.0.0.1:7702/status-json.xsl \
-	       ICECAST_ADMIN_URL=http://127.0.0.1:7702/admin/listclients
+	       ICECAST_ADMIN_URL=http://127.0.0.1:7702/admin/listclients \
+	       MUSIC_ROUTER_URL="${MUSIC_ROUTER_URL:-http://127.0.0.1:4534}"
 	node_modules/.bin/tsx src/server.ts
+}
+
+# Music router (#692) — music sources beyond Navidrome. Idle until Admin → Music source
+# selects it. Loopback only: the controller, Liquidsoap and the
+# local analyzer are all in this container. Unlike the compose service it
+# shares the container's whole filesystem, so it only loads built-in sources.
+# An unprivileged UID still sees world-readable
+# station files. The image-owned path below is deliberately empty and outside
+# the state mount. The controller hands the router its config.json and data/.
+run_router() {
+	cd /router || return 1
+	# UID isolation protects files, but exec would still inherit the station's
+	# admin, provider and Icecast secrets. Pass only router-owned variables.
+	env -i \
+	    PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp TZ="${TZ:-}" \
+	    NODE_ENV=production PORT=4534 ROUTER_HOST=127.0.0.1 ROUTER_DIR=/var/sub-wave/router \
+	    ROUTER_PLUGINS_DIR=/router/external-plugins-disabled \
+	    ROUTER_LOG_REQUESTS="${ROUTER_LOG_REQUESTS:-}" ROUTER_SOURCE="${ROUTER_SOURCE:-}" \
+	    ROUTER_USER="${ROUTER_USER:-}" ROUTER_PASS="${ROUTER_PASS:-}" \
+	    ROUTER_POLL_MS="${ROUTER_POLL_MS:-}" ROUTER_MEDIA_TIMEOUT_MS="${ROUTER_MEDIA_TIMEOUT_MS:-}" \
+	    ROUTER_OP_TIMEOUT_MS="${ROUTER_OP_TIMEOUT_MS:-}" ROUTER_PLUGIN_FETCH_TIMEOUT_MS="${ROUTER_PLUGIN_FETCH_TIMEOUT_MS:-}" \
+	    ROUTER_SNAPSHOT_TTL_MS="${ROUTER_SNAPSHOT_TTL_MS:-}" \
+	    JELLYFIN_URL="${JELLYFIN_URL:-}" JELLYFIN_API_KEY="${JELLYFIN_API_KEY:-}" JELLYFIN_USER="${JELLYFIN_USER:-}" \
+	    PLEX_URL="${PLEX_URL:-}" PLEX_TOKEN="${PLEX_TOKEN:-}" PLEX_SECTION="${PLEX_SECTION:-}" \
+	    setpriv --reuid="$ROUTER_UID" --regid="$ROUTER_GID" --clear-groups \
+	            --inh-caps=-all --bounding-set=-all --no-new-privs \
+	            node_modules/.bin/tsx src/server.ts
 }
 
 # Web — Next.js listener UI (standalone build).
@@ -685,6 +722,7 @@ init_secrets
 trap 'trap "" TERM INT; log "shutting down"; kill -TERM 0 2>/dev/null; wait; sleep 2; exit 0' TERM INT
 
 supervise broadcast  run_broadcast  &
+supervise router     run_router     &
 supervise controller run_controller &
 supervise web        run_web        &
 supervise caddy      run_caddy      &

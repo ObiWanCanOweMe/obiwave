@@ -25,7 +25,10 @@ import * as settings from '../settings.js';
 import * as jingles from '../broadcast/jingles.js';
 import { queue } from '../broadcast/queue.js';
 import { refreshAutoPlaylist } from '../broadcast/scheduler.js';
-import { applyNavidromeToLiveConfig, saveSetupConfig, clearSetupConfigCache } from '../setup/config.js';
+import { applyNavidromeToLiveConfig, loadSetupConfig, saveSetupConfig, clearSetupConfigCache } from '../setup/config.js';
+import { currentSelection, readSelection } from '../setup/music-source.js';
+import { applySelection, prepareSelection } from '../setup/music-source-save.js';
+import { withStationMutation } from '../middleware/station-mutation.js';
 import { saveSecrets, SECRET_ENV_KEYS, secretValueIssue } from '../setup/secrets.js';
 import { getSetupStatus } from '../setup/firstRun.js';
 import { effectiveLiteLlmApiKey, effectiveLiteLlmBaseUrl } from '../litellm-config.js';
@@ -163,7 +166,7 @@ function providedNavidromeFields(nv: { url: string; user: string; pass: string }
 // Every block is optional; the wizard sends only what it collected. navidrome
 // goes to state/setup-config.json, apiKeys to state/secrets.env, the rest through
 // settings.update(). Only the navidrome block affects needsSetup().
-router.post('/onboarding/save', requireAdmin, async (req, res) => {
+router.post('/onboarding/save', requireAdmin, withStationMutation(async (req, res) => {
   const b = req.body || {};
   try {
     // Must run before ANY wizard store is mutated: setup credentials are written
@@ -171,6 +174,12 @@ router.post('/onboarding/save', requireAdmin, async (req, res) => {
     // hidden on the next reload.
     const fishIssue = fishAudioIssue(b.tts?.cloud);
     if (fishIssue) throw new Error(fishIssue);
+
+    // A music-source choice (#692) is validated against the router's plugin
+    // manifests up front for the same reason: nothing is written if it fails.
+    const prevSelection = readSelection(await loadSetupConfig());
+    const music = b.music && typeof b.music === 'object' ? await prepareSelection(b.music, prevSelection) : null;
+    if (music && !music.ok) throw new Error(music.error);
 
     // Wizard-managed overlay only; never mutates the live env. Unlike the probe,
     // save does not require the fields (skipping Navidrome is supported). A blank
@@ -180,9 +189,15 @@ router.post('/onboarding/save', requireAdmin, async (req, res) => {
       const nv = providedNavidromeFields(normalizeNavidromeCredentials(b.navidrome));
       if (Object.keys(nv).length) {
         await saveSetupConfig({ navidrome: nv });
-        applyNavidromeToLiveConfig(nv);
+        // Router mode keeps these on file; the router stays the live connection.
+        if (currentSelection().mode !== 'router' && music?.ok !== true) applyNavidromeToLiveConfig(nv);
         clearSetupConfigCache();
       }
+    }
+
+    if (music?.ok) {
+      const applied = await applySelection(music.selection, prevSelection, music.status?.plugins ?? []);
+      if (applied.routerError) throw new Error(applied.routerError);
     }
 
     // What hosted mode dropped from this save (setup/hosted.ts), so the reply
@@ -229,7 +244,7 @@ router.post('/onboarding/save', requireAdmin, async (req, res) => {
   } catch (err: any) {
     res.status(400).json({ ok: false, error: err.message || 'save failed' });
   }
-});
+}));
 
 // Synchronous: returns once every default jingle is rendered, or on the first
 // failure. The wizard polls /jingles for progress.

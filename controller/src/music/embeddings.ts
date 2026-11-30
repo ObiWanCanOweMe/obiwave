@@ -88,21 +88,24 @@ export interface EmbeddingPerfAdvisory {
   local: boolean;
   // Large + slow on CPU relative to the light default (nomic-embed-text).
   heavy: boolean;
+  // Effective Ollama server URL when provider === 'ollama', else ''.
+  ollamaUrl?: string;
 }
 
-// Performance profile of the active embedding model — drives the doctor's
-// "embedding model" advisory. A heavy LOCAL model (bge-m3, *-large) is the quiet
-// cause of slow re-embeds + Ollama RAM thrash on a CPU/NAS box; cloud models are
-// never a perf concern (the work runs off-box), so `local` gates the warning.
-// Pure config classification: never probes, never throws.
+// The name-based half of the doctor's "embedding model" advisory: `local` and
+// `heavy` decide whether to warn at all. This function stays pure (never
+// probes, never throws); the doctor check itself then asks Ollama's /api/ps,
+// at `ollamaUrl`, whether the model sits in GPU VRAM (doctor/checks-services.ts
+// `ollamaModelPlacement`, #2406).
 export function embeddingPerfAdvisory(): EmbeddingPerfAdvisory {
-  const { provider, model } = embeddingProviderInfo();
-  const { baseUrl } = resolveEmbeddingCfg();
+  const cfg = resolveEmbeddingCfg();
+  const { provider, model, ollamaUrl } = embeddingInfoOf(cfg);
   return {
     model,
     provider,
-    local: isLocalEmbeddingProvider(provider, baseUrl),
+    local: isLocalEmbeddingProvider(provider, cfg.baseUrl),
     heavy: isHeavyEmbeddingModel(model),
+    ...(ollamaUrl ? { ollamaUrl } : {}),
   };
 }
 

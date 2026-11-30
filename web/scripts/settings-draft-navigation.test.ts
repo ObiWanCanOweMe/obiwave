@@ -52,6 +52,7 @@ Object.defineProperty(globalThis, 'window', {
     getComputedStyle: () => ({ direction: 'ltr' }),
   },
 });
+Object.defineProperty(globalThis, 'self', { configurable: true, value: globalThis });
 Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: localStorage });
 Object.defineProperty(globalThis, 'document', {
   configurable: true,
@@ -248,11 +249,12 @@ async function main() {
       target,
     }, children)) as typeof reactDom.createPortal;
 
-  const [{ AppRouterContext }, { SearchParamsContext, PathnameContext }, { default: SettingsPanel }] =
+  const [{ AppRouterContext }, { SearchParamsContext, PathnameContext }, { default: SettingsPanel }, { default: RouterPanel }] =
     await Promise.all([
       import('next/dist/shared/lib/app-router-context.shared-runtime.js'),
       import('next/dist/shared/lib/hooks-client-context.shared-runtime.js'),
       import('../components/admin/SettingsPanel.tsx'),
+      import('../components/admin/router/RouterPanel.tsx'),
     ]);
 
   const client = new QueryClient({
@@ -261,36 +263,42 @@ async function main() {
     },
   });
   client.setQueryData(['settings', 'detail'], SETTINGS);
+  client.setQueryData(['music-source'], {
+    mode: 'navidrome', merge: false, sources: [], router: null, routerError: null,
+  });
+  const replacedPaths: string[] = [];
   const router = {
     bfcacheId: 'settings-draft-test',
     back: () => {}, forward: () => {}, refresh: () => {}, hmrRefresh: () => {},
-    push: () => {}, replace: () => {}, prefetch: async () => {},
+    push: () => {}, replace: (path: string) => { replacedPaths.push(path); }, prefetch: async () => {},
   };
+
+  const route = (body: ReactNode, pathname: string, query = '') =>
+    createElement(
+      AppRouterContext.Provider,
+      { value: router },
+      createElement(
+        SearchParamsContext.Provider,
+        { value: new URLSearchParams(query) },
+        createElement(
+          PathnameContext.Provider,
+          { value: pathname },
+          createElement(QueryClientProvider, { client }, body),
+        ),
+      ),
+    );
 
   let renderer!: ReactTestRenderer;
   try {
     await act(async () => {
-      renderer = create(
-        createElement(
-          AppRouterContext.Provider,
-          { value: router },
-          createElement(
-            SearchParamsContext.Provider,
-            { value: new URLSearchParams() },
-            createElement(
-              PathnameContext.Provider,
-              { value: '/admin/settings' },
-              createElement(QueryClientProvider, { client }, createElement(SettingsPanel)),
-            ),
-          ),
-        ),
-        { createNodeMock: () => new TestElement() },
-      );
+      renderer = create(route(createElement(SettingsPanel), '/admin/settings'), {
+        createNodeMock: () => new TestElement(),
+      });
     });
 
     // Credential-heavy sections are deferred: their real component roots and
     // discovery effects do not exist until the operator first visits them.
-    for (const section of ['tts', 'llm', 'library', 'music']) {
+    for (const section of ['tts', 'llm', 'library']) {
       assert.equal(sectionRoots(renderer, section).length, 0, `${section} starts unmounted`);
     }
     assert.equal(discoveryRequests('/settings/llm/models').length, 0);
@@ -395,20 +403,26 @@ async function main() {
     await navigate(renderer, 'Library tagger');
     assert.equal(passwordInputs(renderer, 'library')[0]!.props.value, 'embedding-draft-secret');
 
-    assert.equal(sectionRoots(renderer, 'music').length, 0, 'music source remains unmounted before first visit');
     await navigate(renderer, 'Music source');
-    assert.equal(sectionRoots(renderer, 'music').length, 1, 'first music source visit mounts one root');
-    const musicRoot = sectionRoots(renderer, 'music')[0]!;
-    await navigate(renderer, 'Station');
-    await navigate(renderer, 'Music source');
-    assert.equal(sectionRoots(renderer, 'music')[0], musicRoot, 'music source revisit reuses the same component root');
+    assert.equal(replacedPaths.at(-1), '/admin/music?tab=source', 'Settings forwards to the Music source editor');
+
+    const editor = () => renderer.root.find(node => node.props['data-music-source-editor'] === true);
+    const showSourceTab = (tab: string) => act(async () => {
+      renderer.update(route(createElement(RouterPanel), '/admin/music', `tab=${tab}`));
+    });
+    await showSourceTab('channels');
+    assert.equal(renderer.root.findAll(node => node.props['data-music-source-editor'] === true).length, 0);
+    await showSourceTab('source');
+    const sourceRoot = editor();
     await type(inputById(renderer, 'nv-url'), 'https://music.draft.example.test');
     await type(inputById(renderer, 'nv-user'), 'draft-user');
     await type(inputById(renderer, 'nv-pass'), 'navidrome-draft-secret');
-    await navigate(renderer, 'Station');
-    assert.equal(hasUnsavedDot(navButton(renderer, 'Music source')), true);
-    await navigate(renderer, 'Music source');
-    assert.equal(sectionRoots(renderer, 'music')[0], musicRoot);
+    await showSourceTab('channels');
+    assert.equal(editor(), sourceRoot);
+    assert.equal(editor().props.hidden, true);
+    await showSourceTab('source');
+    assert.equal(editor(), sourceRoot);
+    assert.equal(editor().props.hidden, false);
     assert.equal(inputById(renderer, 'nv-url').props.value, 'https://music.draft.example.test');
     assert.equal(inputById(renderer, 'nv-user').props.value, 'draft-user');
     assert.equal(inputById(renderer, 'nv-pass').props.value, 'navidrome-draft-secret');
@@ -427,14 +441,14 @@ async function main() {
     await type(inputById(renderer, 'nv-url'), 'https://music.saved.example.test');
     await type(inputById(renderer, 'nv-user'), 'saved-user');
     await type(inputById(renderer, 'nv-pass'), '');
-    assert.equal(hasUnsavedDot(navButton(renderer, 'Music source')), false);
+    assert.equal(renderer.root.findAllByType('button').some(button => textContent(button) === 'Save changes'), false);
   } finally {
     if (renderer) await act(async () => { renderer.unmount(); });
     client.clear();
     reactDom.createPortal = realCreatePortal;
   }
 
-  console.log('settings-draft-navigation.test.ts: mounted SettingsPanel keeps credential drafts in memory across navigation');
+  console.log('settings-draft-navigation.test.ts: mounted Settings and Music source keep credential drafts in memory across their tabs');
 }
 
 main().catch(error => {

@@ -55,7 +55,8 @@ export function createQobuzCache(deps: { root: string; now?: () => number; refer
   }
   function reference(entry: Entry): QobuzRef { return { provider: 'qobuz', trackId: entry.metadata.id, accountKey: entry.accountKey, generation: entry.generation }; }
   function trackOf(entry: Entry): CachedTrack {
-    return { ...entry.metadata, ...entry.audio, id: `qobuz:${entry.metadata.id}`, replayGain: null, explicitStatus: entry.metadata.explicit ? 'explicit' : 'clean', coverArt: `qobuz-${entry.metadata.id}`, providerRef: reference(entry) };
+    const id = `qobuz:${entry.metadata.id}`;
+    return { ...entry.metadata, ...entry.audio, id, replayGain: null, explicitStatus: entry.metadata.explicit ? 'explicit' : 'clean', coverArt: id, providerRef: reference(entry) };
   }
   function same(entry: Entry, ref: QobuzRef) { return ref.provider === 'qobuz' && entry.generation === ref.generation && entry.accountKey === ref.accountKey && entry.metadata.id === ref.trackId; }
   function leaseFor(entry: Entry, renew: boolean): CacheLease {

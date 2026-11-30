@@ -394,7 +394,7 @@ async function resolveRequest(entry) {
     const probe = await probeRequestedRecording(matched, {
       signal: preflightSignal,
       text, catalog: { ...subsonic,
-        searchPage: (term, options) => subsonic.searchPage(term, { ...options, includeBlocked: true, signal: preflightSignal }),
+        searchPage: (term, options) => subsonic.searchPage(term, { ...options, includeBlocked: true, requireComplete: true, signal: preflightSignal }),
         resolveArtist: name => subsonic.resolveArtist(name, { signal: preflightSignal, requireComplete: true }),
         getArtist: id => subsonic.getArtist(id, { signal: preflightSignal }),
         getAlbum: id => subsonic.getAlbum(id, { includeBlocked: true, signal: preflightSignal }),
