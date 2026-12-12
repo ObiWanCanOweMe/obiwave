@@ -115,6 +115,7 @@ import { normalizeAlexaIntentPolicy } from './alexa/intent-policy.js';
 // admin field, pinned by scripts/gemini-tts-settings.test.ts).
 import { GEMINI_PRONUNCIATION_MAX } from './audio/gemini.js';
 import { isLibraryVoice, looksLikeLibraryId } from './audio/gemini-library.js';
+import { intIn, parsedIntIn, clampShortlistPasses, storedCompatibleMode, storedRuntime, storedTrackSelection } from './settings/coercion.js';
 import { parseSettingsPatchKey } from './settings/patch-registry.js';
 import {
   DJ_RECAP_CHARS_BOUNDS,
@@ -122,7 +123,6 @@ import {
   DJ_RECAP_MINUTES_BOUNDS,
   PAUSE_TALK_MIN_SECONDS_BOUNDS,
   PICKER_ALBUM_HOURS_BOUNDS,
-  SHORTLIST_PASSES_BOUNDS,
   STREAM_BUFFER_SECONDS_BOUNDS,
   STREAM_COUNTRY_HEADER_RE,
   STREAM_GEOIP_DB_PATH_MAX,
@@ -324,60 +324,6 @@ const SETTINGS_PATH = `${STATE_DIR}/settings.json`;
 // always loaded/saved together, so they share one file. On first load after
 // upgrade, load() migrates them out of settings.json into here.
 const SCHEDULE_PATH = `${STATE_DIR}/schedule.json`;
-
-// Integer clamp shared by the settings.requests load()/update() coercions
-// below — round, then clamp into [min, max]; a non-finite input (missing,
-// non-numeric, hand-edited junk) falls back to `def` rather than NaN.
-const intIn = (v: unknown, def: number, min: number, max: number) => {
-  // A CLEARED field is absent, not zero. `Number(null)`, `Number('')`,
-  // `Number('  ')`, `Number(false)` and `Number([])` are ALL 0 — finite — so
-  // without this guard an emptied admin input (parseInt('') → NaN → JSON null
-  // on the wire) clamped to `min` and silently committed that field's FLOOR:
-  // clearing the station hourly cap set it to 5/hour and closed the request
-  // line for everyone, with the form redisplaying 5 as though the operator had
-  // typed it. Only a string that actually contains a number, or a real number,
-  // is a value — anything else (including the CLI/API patch surface's own
-  // spellings of "unset") falls back to `def`.
-  if (typeof v === 'string') {
-    if (!v.trim()) return def;
-  } else if (typeof v !== 'number' && typeof v !== 'bigint') {
-    return def;
-  }
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
-};
-
-// `settingsIntLike` is parseInt-based on the strict save path. Keep the cold
-// load in the same numeric family, but repair a hand-edited out-of-range value
-// to the nearest bound instead of ever wedging controller startup.
-const parsedIntIn = (
-  v: unknown,
-  def: number,
-  bounds: { min: number; max: number },
-) => {
-  const n = parseInt(v as string, 10);
-  return Number.isFinite(n) ? Math.min(bounds.max, Math.max(bounds.min, n)) : def;
-};
-
-// Unlike Agentic discoverySteps, zero has no useful meaning for controller-led
-// shortlist construction: one pass is the smallest real shortlist.
-const clampShortlistPasses = (v: unknown, def: number) => intIn(v, def, SHORTLIST_PASSES_BOUNDS.min, SHORTLIST_PASSES_BOUNDS.max);
-
-// The three route choices that replaced the single legacy `pickerAgent`
-// toggle. Anything else stored under these keys is treated as ABSENT rather
-// than as a choice, so a hand-edited or truncated value falls back to the
-// legacy toggle exactly as a missing one does.
-// compatibleMode as loaded. A valid stored value wins; a stored block that
-// lacks the key was written before 'auto' existed, so it keeps 'local' and an
-// upgraded station is driven exactly as before; no block at all is a new
-// station, which takes the default.
-const storedCompatibleMode = (v: unknown, blockStored: boolean, fallback: 'local' | 'hosted' | 'auto'): 'local' | 'hosted' | 'auto' =>
-  v === 'local' || v === 'hosted' || v === 'auto' ? v : blockStored ? 'local' : fallback;
-
-const storedTrackSelection = (v: unknown): 'agentic' | 'shortlist' | undefined =>
-  v === 'agentic' || v === 'shortlist' ? v : undefined;
-const storedRuntime = (v: unknown): 'agentic' | 'direct' | undefined =>
-  v === 'agentic' || v === 'direct' ? v : undefined;
 
 // The one upgrade that is not byte-identical (#1687): a station still carrying
 // the retired Candidate Pool toggle and no route of its own is moved to Track

@@ -236,6 +236,8 @@ test('#1993: a spacing window of 0 turns stand-in spacing off, as it does for pi
 test('fork strict requests reject a missing artist before stand-in fallback', async (t) => {
   // The fork route supports this flag, but its save/load surface predates
   // this merge without the key. Exercise the existing route guard directly.
+  const previous = settings.get().llm.strictRequests;
+  t.after(() => { settings.get().llm.strictRequests = previous; });
   settings.get().llm.strictRequests = true;
   stubNetwork(t, { matcher: LIKE_MJ, similar: [HOLIDAY, GIRLS] });
   const { outcome } = await request('something like Michael Jackson');
@@ -246,6 +248,8 @@ test('fork strict requests reject a missing artist before stand-in fallback', as
 test('fork strict requests keep an exact title despite recent-artist spacing', async (t) => {
   // The fork route supports this flag, but its save/load surface predates
   // this merge without the key. Exercise the existing route guard directly.
+  const previous = settings.get().llm.strictRequests;
+  t.after(() => { settings.get().llm.strictRequests = previous; });
   settings.get().llm.strictRequests = true;
   stubNetwork(t, {
     matcher: { ...LIKE_MJ, search_terms: ['Holiday', 'Madonna'], artist: 'Madonna', intent: 'Wants Holiday by Madonna.' },

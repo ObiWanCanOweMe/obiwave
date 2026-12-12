@@ -238,9 +238,10 @@ ENV ANALYZE_PYTHON=/opt/analyzer/venv/bin/python \
 # Checksum-pinned small0 export. Keep the asset and CPU onnxruntime pin in
 # lockstep with docker/Dockerfile.analyzer.
 RUN mkdir -p /opt/analyzer/models && \
-    curl -fsSL --retry 3 -o /opt/analyzer/models/beat_this-small0.onnx \
-      https://github.com/perminder-klair/subwave/releases/download/beat-this-small0-v1/beat_this-small0.onnx && \
-    echo "5cff50fb031bc4a43b036f0af4835cf60bf8d43e6ccc8a7e676ed89db53f6eaf  /opt/analyzer/models/beat_this-small0.onnx" | sha256sum -c - && \
+    /bin/sh /usr/local/lib/subwave/download-pinned-asset.sh \
+      "https://github.com/perminder-klair/subwave/releases/download/beat-this-small0-v1/beat_this-small0.onnx" \
+      "5cff50fb031bc4a43b036f0af4835cf60bf8d43e6ccc8a7e676ed89db53f6eaf" \
+      "/opt/analyzer/models/beat_this-small0.onnx" && \
     chmod 644 /opt/analyzer/models/beat_this-small0.onnx
 # Expose analyzer pip for maintenance while system python3 keeps precedence.
 # Kokoro and analyzer workers still use their explicit *_PYTHON paths.

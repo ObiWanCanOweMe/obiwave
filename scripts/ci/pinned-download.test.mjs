@@ -144,8 +144,8 @@ test('controller and AIO Kokoro installs pin both v1.0 release assets and checks
     const releaseAssetUrls = contents.match(
       /https:\/\/github\.com\/[^\s"\\]+\/releases\/download\/[^\s"\\]+/g,
     ) ?? [];
-    assert.equal(releaseAssetUrls.length, 3, `${name}: unexpected GitHub release asset`);
-    assert.equal(releaseAssetInstructions.length, 2, `${name}: unexpected release download step`);
+    assert.equal(releaseAssetUrls.length, name === 'Dockerfile.aio' ? 4 : 3, `${name}: unexpected GitHub release asset`);
+    assert.equal(releaseAssetInstructions.length, name === 'Dockerfile.aio' ? 3 : 2, `${name}: unexpected release download step`);
     for (const instruction of releaseAssetInstructions) {
       assert.doesNotMatch(
         instruction,
@@ -153,5 +153,12 @@ test('controller and AIO Kokoro installs pin both v1.0 release assets and checks
         `${name}: GitHub release assets must not bypass the checksummed retry helper`,
       );
     }
+  }
+});
+
+test('AIO and analyzer verify the same Beat This model before installation', async () => {
+  for (const name of ['Dockerfile.aio', 'Dockerfile.analyzer']) {
+    const contents = await readFile(new URL(`../../docker/${name}`, import.meta.url), 'utf8');
+    assert.match(contents, /download-pinned-asset\.sh \\\n\s+"https:\/\/github\.com\/perminder-klair\/subwave\/releases\/download\/beat-this-small0-v1\/beat_this-small0\.onnx" \\\n\s+"5cff50fb031bc4a43b036f0af4835cf60bf8d43e6ccc8a7e676ed89db53f6eaf" \\\n\s+"\/opt\/analyzer\/models\/beat_this-small0\.onnx"/, name);
   }
 });

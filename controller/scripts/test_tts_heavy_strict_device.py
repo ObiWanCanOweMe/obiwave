@@ -82,6 +82,27 @@ class _Cuda:
     def is_available():
         return available
 
+    @staticmethod
+    def synchronize():
+        pass
+
+class _Tensor:
+    def __init__(self, n):
+        self.value = n
+    def mul_(self, factor):
+        self.value *= factor
+    def sum(self):
+        return self
+    def item(self):
+        return self.value
+
+def ones(n, device):
+    assert device == "cuda" and available
+    return _Tensor(n)
+
+class version:
+    cuda = "12.4"
+
 cuda = _Cuda()
 """,
         encoding="utf-8",

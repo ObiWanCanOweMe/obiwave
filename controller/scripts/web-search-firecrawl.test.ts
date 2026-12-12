@@ -194,7 +194,10 @@ test('searchWeb: caller cancellation reaches the Firecrawl request', async (t) =
       setTimeout(() => resolve(new Response(JSON.stringify(fixture('firecrawl-artist.json')), { status: 200 })), 50);
     });
   }) as typeof fetch);
-  t.after(async () => settings.update({ search: originalSearch }));
+  t.after(async () => {
+    await settings.update({ search: { apiKeys: { firecrawl: null } } });
+    await settings.update({ search: originalSearch });
+  });
   await settings.update({ search: { provider: 'firecrawl', apiKeys: { firecrawl: 'fc-test' } } });
 
   const pending = searchWeb('cancel Firecrawl request', { signal: controller.signal });
