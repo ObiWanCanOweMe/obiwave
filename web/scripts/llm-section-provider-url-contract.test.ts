@@ -38,7 +38,7 @@ function assertNoConflictMarkers(text: string, label: string) {
 function assertSpeechModelUsesResolvedKey(text: string) {
   const speechModelBlock = blockBetween(
     text,
-    'function speechModel(c: any) {',
+    'function speechModel(',
     '// True when the cloud engine has a usable key',
   );
   assert.match(
