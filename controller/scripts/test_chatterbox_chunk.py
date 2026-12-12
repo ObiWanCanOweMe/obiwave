@@ -16,7 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from chatterbox_worker import chunk_text, resolve_device  # noqa: E402
+from chatterbox_worker import chunk_text, enforce_device  # noqa: E402
 
 FAILS = []
 
@@ -40,14 +40,14 @@ def reassembles(chunks, text):
 
 # Runtime device resolution preserves portable CPU operation when CUDA is
 # requested but unavailable.
-check("cpu stays cpu", resolve_device("cpu", False) == "cpu")
-check("available cuda stays cuda", resolve_device("cuda", True) == "cuda")
-check("unavailable cuda falls back", resolve_device("cuda", False) == "cpu")
+check("cpu stays cpu", enforce_device("cpu", False) == "cpu")
+check("available cuda stays cuda", enforce_device("cuda", True) == "cuda")
+check("unavailable cuda falls back", enforce_device("cuda", False) == "cpu")
 
 
 def strict_cuda_rejected():
     try:
-        resolve_device("cuda", False, strict=True)
+        enforce_device("cuda", False, strict=True)
     except RuntimeError:
         return True
     return False

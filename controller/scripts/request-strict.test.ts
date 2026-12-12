@@ -28,6 +28,12 @@ const cover = { id: '3', title: 'Midnight City', artist: 'The Midnight' };
 
 console.log('strict request matching:');
 
+test('different non-Latin titles do not collapse to the same strict target', () => {
+  const target = strictRequestTarget({ title: '雪' });
+  assert.equal(strictRequestSatisfied(target, { title: '花' }), false);
+  assert.equal(strictRequestSatisfied(target, { title: '雪' }), true);
+});
+
 test('title and artist request only accepts the exact library hit', () => {
   const target = strictRequestTarget({
     search_terms: ['Midnight City', 'M83'],

@@ -15,7 +15,7 @@ const clean = (value: unknown): string =>
     .replace(/[\u0300-\u036f]/g, '')
     .toLowerCase()
     .replace(/&/g, ' and ')
-    .replace(/[^a-z0-9]+/g, ' ')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
     .trim()
     .replace(/\s+/g, ' ');
 
@@ -27,7 +27,7 @@ const artistSegments = (value: unknown): string[] =>
     .replace(/[&+,;/]/g, ' | ')
     .replace(/\b(?:feat(?:uring)?|ft|with|vs|x)\.?\b/g, ' | ')
     .split('|')
-    .map((segment) => segment.replace(/[^a-z0-9]+/g, ' ').trim().replace(/\s+/g, ' '))
+    .map((segment) => segment.replace(/[^\p{L}\p{N}]+/gu, ' ').trim().replace(/\s+/g, ' '))
     .filter(Boolean);
 
 function sameText(want: string | null, got: unknown): boolean {
@@ -63,7 +63,8 @@ export function strictRequestTarget(matched: any): StrictRequestTarget {
 
 export function strictRequestPlan(enabled: boolean, matched: any): StrictRequestPlan {
   if (!enabled) return { target: null, allowAgent: true };
-  const target = strictRequestTarget(matched);
+  // The multilingual parser moves a named similarity seed out of the top-level fields.
+  const target = strictRequestTarget(matched?.similarTo ?? matched);
   return { target, allowAgent: !target.specific };
 }
 

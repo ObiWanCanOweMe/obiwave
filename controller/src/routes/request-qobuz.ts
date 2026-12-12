@@ -10,7 +10,7 @@ import { sorryNoMatch } from '../util/request-guard.js';
 import { heldBackFromShow } from '../music/explicit-policy.js';
 import * as blocklist from '../music/blocklist.js';
 export type QobuzRequestResult = { kind: 'continue' } | { kind: 'queued'; track: CachedTrack; queuePosition: number; introScript: string | null } | { kind: 'refused'; message: string; outcome?: string };
-export async function tryQobuzRequest({ match, text, requester, context, queue, service = qobuzService, now = Date.now }: { match: RequestMatch; text: string; requester: string; context: Record<string, unknown>; queue: QueueApi; service?: QobuzService; now?: () => number }): Promise<QobuzRequestResult> {
+export async function tryQobuzRequest({ match, text, requester, context, queue, signal, service = qobuzService, now = Date.now }: { match: RequestMatch; text: string; requester: string; context: Record<string, unknown>; queue: QueueApi; signal?: AbortSignal; service?: QobuzService; now?: () => number }): Promise<QobuzRequestResult> {
   let refusal: QobuzRequestResult | null = null;
   const guard = (candidate: QobuzTrack) => {
     const id = candidate.id.startsWith('qobuz:') ? candidate.id : `qobuz:${candidate.id}`;
@@ -27,13 +27,14 @@ export async function tryQobuzRequest({ match, text, requester, context, queue, 
     }
   };
   let lease;
-  try { lease = await service.acquire(match, undefined, guard); }
+  try { lease = await service.acquire(match, signal, guard); }
   catch { return refusal ?? { kind: 'continue' }; }
   if (!lease) return { kind: 'continue' };
   const authority = lease.authority;
   try {
-    const generated = await generateQueuedRequestIntro({ track: lease.track, context, requestedBy: requester, recap: queue.getDjRecap(), recentTracks: queue.getRecentTracks(), recentOpeners: queue.getRecentOpeners() }, text);
+    const generated = await generateQueuedRequestIntro({ track: lease.track, context, requestedBy: requester, recap: queue.getDjRecap(), recentTracks: queue.getRecentTracks(), recentOpeners: queue.getRecentOpeners() }, text, undefined, { signal });
     if (settings.get().qobuz?.enabled !== true || !service.stillValid(authority)) return { kind: 'continue' };
+    signal?.throwIfAborted();
     guard(lease.track);
     const position = await queue.push({ track: lease.track, requestedBy: requester, intent: match.intent, ...generated, introKind: 'dj-speak' });
     if (position < 0) return { kind: 'refused', message: position === -1 ? queue.dedupAck(lease.track.id) : sorryNoMatch(requester), outcome: position === -1 ? 'already-queued' : 'no-match' };
