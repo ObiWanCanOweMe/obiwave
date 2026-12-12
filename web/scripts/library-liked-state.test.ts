@@ -214,8 +214,12 @@ async function verifyLibraryPanelOwnsAsyncResultsAndClearMutations() {
         budget: { mode: 'normal' },
       });
     }
-    if (path === '/api/dj/recent?limit=50') {
-      return jsonResponse({ results: [trackWithoutInlineLikes('untouched-track', 'Untouched Track')] });
+    if (path === '/api/dj/recent?albums=20&offset=0') {
+      return jsonResponse({
+        results: [trackWithoutInlineLikes('untouched-track', 'Untouched Track')],
+        albums: [{ id: 'recent', name: 'Recent Album', artist: null, year: null, addedAt: null, trackCount: 1, firstTrackId: 'untouched-track' }],
+        nextOffset: null,
+      });
     }
     throw new Error(`unexpected admin request: ${method} ${path}`);
   };

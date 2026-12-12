@@ -30,6 +30,7 @@ import {
 } from './model-discovery.js';
 import { probeFishKey } from '../../llm/speech.js';
 import { checkDjBrain } from '../../llm/dj-brain.js';
+import { lastfmKeyRefusal, lastfmKeyTestMessage } from '../../music/lastfm-tag-policy.js';
 
 // Mounted onto the parent settings router in ../settings.ts.
 export const router = express.Router();
@@ -318,7 +319,10 @@ async function probeKey(
       const r = await fetch(url, { signal: AbortSignal.timeout(8000) });
       const j = await r.json().catch(() => null) as { error?: number; message?: string } | null;
       if (!r.ok || j?.error) {
-        return { ok: false, message: j?.error === 10 ? 'Invalid API key — check your Last.fm developer credentials' : (j?.message || `Request failed (${r.status})`) };
+        // A refused key reads as the tagging run reads it (lastfm-tag-policy.ts):
+        // a valid key without Pro answers 33 here, and still scrobbles.
+        const refusal = lastfmKeyRefusal(j);
+        return { ok: false, message: refusal ? lastfmKeyTestMessage(refusal) : (j?.message || `Request failed (${r.status})`) };
       }
       return { ok: true, message: '✓ Last.fm API key valid' };
     }

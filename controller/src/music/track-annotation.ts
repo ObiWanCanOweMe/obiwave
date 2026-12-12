@@ -1,10 +1,10 @@
 import * as settings from '../settings.js';
 import { trackEraYear } from './show-filter.js';
 import { CUE_EARLY_MAX_SEC, CUE_LATE_MAX_SEC } from './cue-landing.js';
-import { songGenres, escAnnotate } from './subsonic.js';
+import { type GridTransition, songGenres, escAnnotate } from './subsonic.js';
 import type { Track } from '../broadcast/queue/types.js';
 
-export type AnnotationOptions = { maxDurationSec?: number | null; cueOutSec?: number | null; cueInSec?: number | null; resolveProbeId?: string | null; clipLeadSec?: number | null; clipCueLateSec?: number | null; localPath?: string | null };
+export type AnnotationOptions = { maxDurationSec?: number | null; cueOutSec?: number | null; cueInSec?: number | null; resolveProbeId?: string | null; clipLeadSec?: number | null; clipCueLateSec?: number | null; gridTransition?: GridTransition; localPath?: string | null };
 export function annotateTrackUri(song: Track, target: string, opts: AnnotationOptions = {}) {
   const fields = [
     `title="${escAnnotate(song.title)}"`,
@@ -12,6 +12,7 @@ export function annotateTrackUri(song: Track, target: string, opts: AnnotationOp
     `album="${escAnnotate(song.album)}"`,
     `subsonic_id="${escAnnotate(song.id)}"`,
   ];
+  if (opts.localPath === null && opts.resolveProbeId && opts.gridTransition) fields.push(`subwave_grid_probe="${escAnnotate(opts.resolveProbeId)}"`);
   // Era year, never the raw `year` (#1418) — a reissue anthology carries the
   // reissue's date and every downstream surface inherits it. Unknown emits NO
   // year field rather than a wrong one.

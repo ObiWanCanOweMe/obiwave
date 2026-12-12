@@ -317,8 +317,8 @@ const rejectArchive = (arr: any[]) =>
 // `includeBlocked` is for admin review and internal absence proof only, so the
 // operator can review a blocked track; queue.push still refuses it. Every
 // airing path takes the default and never sees blocked songs.
-export async function search(query, { songCount = 20, songOffset = 0, includeBlocked = false } = {}) {
-  return (await searchPage(query, { songCount, songOffset, includeBlocked })).songs;
+export async function search(query, { songCount = 20, songOffset = 0, includeBlocked = false, signal }: { songCount?: number; songOffset?: number; includeBlocked?: boolean; signal?: AbortSignal } = {}) {
+  return (await searchPage(query, { songCount, songOffset, includeBlocked, signal })).songs;
 }
 
 // search() plus `rawCount`: how many songs the server returned for the page
@@ -359,26 +359,26 @@ export async function getRandomSongs({ size = 20, genre, fromYear, toYear }: { s
   return rejectArchive(r.randomSongs?.song || []);
 }
 
-export async function getSongsByGenre(genre, { count = 20, offset = 0 } = {}) {
-  const r = await call('getSongsByGenre', { genre, count, offset }, RETRY_FAST_TRANSPORT);
+export async function getSongsByGenre(genre, { count = 20, offset = 0, signal }: { count?: number; offset?: number; signal?: AbortSignal } = {}) {
+  const r = await call('getSongsByGenre', { genre, count, offset }, { ...RETRY_FAST_TRANSPORT, signal });
   return rejectArchive(r.songsByGenre?.song || []);
 }
 
 // A random page of a genre — offset-less getSongsByGenre returns the same head
 // every call. Offset is sized from the genre's songCount; an empty deep page
 // falls back to page 0, so this can only widen the reach, never starve it.
-export async function getSongsByGenreSampled(genre, { count = 20 } = {}) {
+export async function getSongsByGenreSampled(genre, { count = 20, signal }: { count?: number; signal?: AbortSignal } = {}) {
   let offset = 0;
   try {
-    const genres = await getGenres();
+    const genres = await getGenres({ signal });
     const norm = (s) => String(s ?? '').toLowerCase();
     const total = Number(genres.find((g) => norm(g.value) === norm(genre))?.songCount) || 0;
     const maxOffset = Math.max(0, total - count);
     if (maxOffset > 0) offset = Math.floor(Math.random() * (maxOffset + 1));
   } catch {}
-  const page = await getSongsByGenre(genre, { count, offset });
+  const page = await getSongsByGenre(genre, { count, offset, signal });
   if (page.length || offset === 0) return page;
-  return getSongsByGenre(genre, { count });
+  return getSongsByGenre(genre, { count, signal });
 }
 
 // Every genre tag on a song, deduped. OpenSubsonic `genres: [{name}]` is
@@ -403,9 +403,9 @@ const GENRES_TTL_MS = 5 * 60 * 1000;
 // All genre tags in the library, each { value, songCount, albumCount }. Cached
 // 5 min (resolveGenreName is called once per value, per pool builder); the set
 // only moves on a Navidrome rescan. Failures are NOT cached — they propagate.
-export async function getGenres() {
+export async function getGenres({ signal }: { signal?: AbortSignal } = {}) {
   if (genresCache && Date.now() - genresCache.at < GENRES_TTL_MS) return genresCache.genres;
-  const r = await call('getGenres', {}, RETRY_FAST_TRANSPORT);
+  const r = await call('getGenres', {}, { ...RETRY_FAST_TRANSPORT, signal });
   const genres = r.genres?.genre || [];
   genresCache = { genres, at: Date.now() };
   return genres;
@@ -413,12 +413,12 @@ export async function getGenres() {
 
 // Fuzzy-match free text ("hip hop") against a real genre tag ("Hip-Hop"):
 // exact normalised match wins, then substring either way. null when no hit.
-export async function resolveGenreName(name) {
+export async function resolveGenreName(name, { signal }: { signal?: AbortSignal } = {}) {
   if (!name) return null;
   const norm = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, '');
   const target = norm(name);
   if (!target) return null;
-  const genres = await getGenres();
+  const genres = await getGenres({ signal });
   let hit = genres.find(g => norm(g.value) === target);
   if (!hit) {
     hit = genres.find(g => {
@@ -636,8 +636,8 @@ export async function getScanSummary(): Promise<{ scanning: boolean | null; coun
   }
 }
 
-export async function getRecentlyAddedAlbums({ size = 20, signal }: { size?: number; signal?: AbortSignal } = {}) {
-  const r = await call('getAlbumList2', { type: 'newest', size }, { ...RETRY_FAST_TRANSPORT, signal });
+export async function getRecentlyAddedAlbums({ size = 20, offset = 0, signal }: { size?: number; offset?: number; signal?: AbortSignal } = {}) {
+  const r = await call('getAlbumList2', { type: 'newest', size, ...(offset > 0 ? { offset } : {}) }, { ...RETRY_FAST_TRANSPORT, signal });
   return r.albumList2?.album || [];
 }
 
@@ -780,10 +780,10 @@ export async function getArtistLastfmTags(id, { count = 20 } = {}) {
 
 // Plain-text lyrics, or '' when none are indexed. Both the modern and legacy
 // response shapes normalise to a string.
-export async function getLyrics(songId) {
+export async function getLyrics(songId, { signal }: { signal?: AbortSignal } = {}) {
   if (isExternalTrackId(songId)) return null;
   try {
-    const r = await call('getLyricsBySongId', { id: songId }, RETRY_FAST_TRANSPORT);
+    const r = await call('getLyricsBySongId', { id: songId }, { ...RETRY_FAST_TRANSPORT, signal });
     // Modern: { lyricsList: { structuredLyrics: [{ line: [{ value }] }] } }
     const structured = r.lyricsList?.structuredLyrics;
     if (Array.isArray(structured) && structured.length) {
@@ -799,7 +799,8 @@ export async function getLyrics(songId) {
     // Legacy: { lyrics: { value } }
     if (typeof r.lyrics?.value === 'string') return r.lyrics.value;
     return '';
-  } catch {
+  } catch (err) {
+    if (signal?.aborted) throw err;
     return '';
   }
 }
@@ -1028,16 +1029,37 @@ export function getCoverArtUrl(id, size = 512) {
   return buildUrl('getCoverArt', { id, size });
 }
 
+export type GridTransition = {
+  source: { sha256: string; bytes: number };
+  seconds: number;
+} & (
+  | { kind: 'cross' }
+  | { kind: 'loop'; barSec: number }
+  | { kind: 'washout'; delaySec: number }
+  | { kind: 'exit'; baselineSec: number }
+  | { kind: 'chop'; periodSec: number; beatBeforeEndSec: number }
+);
+
 // Streamable URL for Liquidsoap. The `subhttp:` scheme routes the fetch
 // through curl instead of Liquidsoap's http.get.stream, which returns spurious
 // 522s against a Cloudflare-fronted Navidrome. format=raw streams the original
 // bytes, avoiding a lossy transcode before Liquidsoap's own re-encode.
-export function getStreamUrl(songId, resolveProbeId: string | null = null) {
+export function getStreamUrl(songId, resolveProbeId: string | null = null, gridTransition?: GridTransition) {
   const url = buildUrl('stream', { id: songId, format: 'raw' });
-  // The fragment reaches proto_subhttp but curl never sends it on; it
-  // identifies this exact handoff, so a stale song-id outcome can't be read.
-  const probe = resolveProbeId ? `#subwave_probe=${encodeURIComponent(resolveProbeId)}` : '';
-  return `subhttp:${url}${probe}`;
+  // The fragment stays in the mixer. The probe identifies this handoff, and
+  // grid timing is conditional on the downloaded recording's digest.
+  const fragments: string[] = [];
+  if (resolveProbeId) fragments.push(`subwave_probe=${encodeURIComponent(resolveProbeId)}`);
+  if (resolveProbeId && gridTransition) {
+    const { kind, seconds, source } = gridTransition;
+    const fields = [source.sha256, String(source.bytes), seconds.toFixed(3)];
+    if (kind === 'loop') fields.push(kind, gridTransition.barSec.toFixed(3));
+    if (kind === 'washout') fields.push(kind, gridTransition.delaySec.toFixed(6));
+    if (kind === 'exit') fields.push(kind, String(gridTransition.baselineSec));
+    if (kind === 'chop') fields.push(kind, gridTransition.periodSec.toFixed(6), gridTransition.beatBeforeEndSec.toFixed(3));
+    fragments.push(`subwave_grid=${fields.join(':')}`);
+  }
+  return `subhttp:${url}${fragments.length ? `#${fragments.join('&')}` : ''}`;
 }
 
 // Plain HTTP stream URL (no `subhttp:` prefix), auth baked into the query
@@ -1226,7 +1248,7 @@ export function escAnnotate(s) {
 export function getAnnotatedUri(song, opts: AnnotationOptions = {}) {
   const target = opts.localPath === undefined
     ? getPlayableUri(song, opts.resolveProbeId ?? null)
-    : opts.localPath || getStreamUrl(song.id, opts.resolveProbeId ?? null);
+    : opts.localPath || getStreamUrl(song.id, opts.resolveProbeId ?? null, opts.gridTransition);
   return annotateTrackUri(song, target, opts);
 }
 

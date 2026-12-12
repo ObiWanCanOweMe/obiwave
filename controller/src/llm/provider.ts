@@ -39,3 +39,5 @@ export {
   embeddingTextPrefixes,
 } from './internal/provider/embedding.js';
 export type { EmbeddingCfg, EmbeddingTextPrefixes } from './internal/provider/embedding.js';
+
+export { sentAwayFromVendor } from './internal/provider/capabilities.js';

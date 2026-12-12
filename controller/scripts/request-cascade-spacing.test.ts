@@ -236,6 +236,8 @@ test('#1993: a spacing window of 0 turns stand-in spacing off, as it does for pi
 test('fork strict requests reject a missing artist before stand-in fallback', async (t) => {
   // The fork route supports this flag, but its save/load surface predates
   // this merge without the key. Exercise the existing route guard directly.
+  const previous = settings.get().llm.strictRequests;
+  t.after(() => { settings.get().llm.strictRequests = previous; });
   settings.get().llm.strictRequests = true;
   stubNetwork(t, { matcher: LIKE_MJ, similar: [HOLIDAY, GIRLS] });
   const { outcome } = await request('something like Michael Jackson');
@@ -246,6 +248,8 @@ test('fork strict requests reject a missing artist before stand-in fallback', as
 test('fork strict requests keep an exact title despite recent-artist spacing', async (t) => {
   // The fork route supports this flag, but its save/load surface predates
   // this merge without the key. Exercise the existing route guard directly.
+  const previous = settings.get().llm.strictRequests;
+  t.after(() => { settings.get().llm.strictRequests = previous; });
   settings.get().llm.strictRequests = true;
   stubNetwork(t, {
     matcher: { ...LIKE_MJ, search_terms: ['Holiday', 'Madonna'], artist: 'Madonna', intent: 'Wants Holiday by Madonna.' },
@@ -257,4 +261,16 @@ test('fork strict requests keep an exact title despite recent-artist spacing', a
   assert.equal(queue.upcoming.at(-1)?.track?.id, HOLIDAY.id);
   assert.equal(record.pickSource, 'strict-search');
   assert.equal(record.guard, null);
+});
+
+test('#1993: a named seed the library holds still spaces its neighbours, best first', async (t) => {
+  const SEED = { id: 'seed-song', title: 'Seed Song', artist: 'Seed Artist', album: 'Seed', duration: 200, isDir: false };
+  const THIRD = { id: 'third-song', title: 'Third Song', artist: 'Third Artist', album: 'Third', duration: 200, isDir: false };
+  stubNetwork(t, { matcher: LIKE_MJ, similar: [HOLIDAY, GIRLS, THIRD], search: [SEED] });
+  // A random draw would land on the last neighbour; ranking keeps the second.
+  (Math.random as unknown as { mock: { mockImplementation(fn: () => number): void } }).mock.mockImplementation(() => 0.99);
+  const { outcome, record } = await request('something like Seed Song');
+  assert.equal(outcome.track?.artist, 'Cyndi Lauper', 'the top neighbour is by the on-air artist');
+  assert.equal(record.pickSource, 'similar-to-seed');
+  assert.equal(record.guard, 'artist-spaced');
 });

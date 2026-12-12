@@ -49,6 +49,24 @@ test('Direct and agentic requests queue external exact matches before any substi
   }
   assert.equal(renewals, 2); assert.equal(releases, 2);
 });
+test('an external request keeps the receipt and dedication used for cancellation', async () => {
+  const dedication = { target: 'Sam', locale: 'en-US' as const };
+  let committed = false;
+  const input = {
+    match: { title: 'Song', artist: 'Artist' }, text: 'Play Song by Artist', requester: 'Listener',
+    context: {}, queue, requestId: 'external-receipt', dedication, onQueueCommit: () => { committed = true; },
+  };
+  await tryQobuzRequest({ ...input, waitForCancellation: async () => true });
+  assert.equal(committed, false);
+  assert.equal(queue.upcoming.length, 0);
+  assert.equal(releases, 1);
+  assert.equal(renewals, 0);
+  assert.equal((await tryQobuzRequest(input)).kind, 'queued');
+  assert.equal(committed, true);
+  assert.deepEqual(queue.upcoming[0].dedication, dedication);
+  assert.equal(queue.upcoming[0].requestId, input.requestId);
+});
+
 test('local catalogue hit bypasses external acquisition', async () => {
   local = true; const result = await submit(); assert.equal(result.outcome, 'matched'); assert.equal(queue.upcoming[0].track.id, 'local-song'); assert.equal(externalCalls, 0);
 });

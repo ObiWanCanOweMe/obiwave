@@ -108,11 +108,14 @@ import {
 import { get, minTrackSeconds, peek, setCache } from './settings/store.js';
 import { validateCompatParams, normalizeLlmBodyParams } from './settings/compat-params.js';
 import { normalizeReasoningEffort } from './schemas/reasoning.js';
+import { effectiveAlexaStreamMount, isAlexaStreamMountEnabled } from './alexa/stream.js';
+import { normalizeAlexaIntentPolicy } from './alexa/intent-policy.js';
 // A bound on the engine's composed prompt, not a validated vocabulary — it lives
 // beside the engine that enforces it (web/lib/geminiLimits.ts mirrors it for the
 // admin field, pinned by scripts/gemini-tts-settings.test.ts).
 import { GEMINI_PRONUNCIATION_MAX } from './audio/gemini.js';
 import { isLibraryVoice, looksLikeLibraryId } from './audio/gemini-library.js';
+import { intIn, parsedIntIn, clampShortlistPasses, storedCompatibleMode, storedRuntime, storedTrackSelection } from './settings/coercion.js';
 import { parseSettingsPatchKey } from './settings/patch-registry.js';
 import {
   DJ_RECAP_CHARS_BOUNDS,
@@ -120,7 +123,6 @@ import {
   DJ_RECAP_MINUTES_BOUNDS,
   PAUSE_TALK_MIN_SECONDS_BOUNDS,
   PICKER_ALBUM_HOURS_BOUNDS,
-  SHORTLIST_PASSES_BOUNDS,
   STREAM_BUFFER_SECONDS_BOUNDS,
   STREAM_COUNTRY_HEADER_RE,
   STREAM_GEOIP_DB_PATH_MAX,
@@ -145,6 +147,8 @@ import {
   normalizeDjPrompts,
   normalizeDuckDepth,
   normalizeHandoverOffsetMinutes,
+  normalizeAutoReturnMinutes,
+  normalizeMicMaxSeconds,
   normalizePersonaArray,
   normalizeTtsFallback,
   normalizeSchedule,
@@ -320,60 +324,6 @@ const SETTINGS_PATH = `${STATE_DIR}/settings.json`;
 // always loaded/saved together, so they share one file. On first load after
 // upgrade, load() migrates them out of settings.json into here.
 const SCHEDULE_PATH = `${STATE_DIR}/schedule.json`;
-
-// Integer clamp shared by the settings.requests load()/update() coercions
-// below — round, then clamp into [min, max]; a non-finite input (missing,
-// non-numeric, hand-edited junk) falls back to `def` rather than NaN.
-const intIn = (v: unknown, def: number, min: number, max: number) => {
-  // A CLEARED field is absent, not zero. `Number(null)`, `Number('')`,
-  // `Number('  ')`, `Number(false)` and `Number([])` are ALL 0 — finite — so
-  // without this guard an emptied admin input (parseInt('') → NaN → JSON null
-  // on the wire) clamped to `min` and silently committed that field's FLOOR:
-  // clearing the station hourly cap set it to 5/hour and closed the request
-  // line for everyone, with the form redisplaying 5 as though the operator had
-  // typed it. Only a string that actually contains a number, or a real number,
-  // is a value — anything else (including the CLI/API patch surface's own
-  // spellings of "unset") falls back to `def`.
-  if (typeof v === 'string') {
-    if (!v.trim()) return def;
-  } else if (typeof v !== 'number' && typeof v !== 'bigint') {
-    return def;
-  }
-  const n = Number(v);
-  return Number.isFinite(n) ? Math.min(max, Math.max(min, Math.round(n))) : def;
-};
-
-// `settingsIntLike` is parseInt-based on the strict save path. Keep the cold
-// load in the same numeric family, but repair a hand-edited out-of-range value
-// to the nearest bound instead of ever wedging controller startup.
-const parsedIntIn = (
-  v: unknown,
-  def: number,
-  bounds: { min: number; max: number },
-) => {
-  const n = parseInt(v as string, 10);
-  return Number.isFinite(n) ? Math.min(bounds.max, Math.max(bounds.min, n)) : def;
-};
-
-// Unlike Agentic discoverySteps, zero has no useful meaning for controller-led
-// shortlist construction: one pass is the smallest real shortlist.
-const clampShortlistPasses = (v: unknown, def: number) => intIn(v, def, SHORTLIST_PASSES_BOUNDS.min, SHORTLIST_PASSES_BOUNDS.max);
-
-// The three route choices that replaced the single legacy `pickerAgent`
-// toggle. Anything else stored under these keys is treated as ABSENT rather
-// than as a choice, so a hand-edited or truncated value falls back to the
-// legacy toggle exactly as a missing one does.
-// compatibleMode as loaded. A valid stored value wins; a stored block that
-// lacks the key was written before 'auto' existed, so it keeps 'local' and an
-// upgraded station is driven exactly as before; no block at all is a new
-// station, which takes the default.
-const storedCompatibleMode = (v: unknown, blockStored: boolean, fallback: 'local' | 'hosted' | 'auto'): 'local' | 'hosted' | 'auto' =>
-  v === 'local' || v === 'hosted' || v === 'auto' ? v : blockStored ? 'local' : fallback;
-
-const storedTrackSelection = (v: unknown): 'agentic' | 'shortlist' | undefined =>
-  v === 'agentic' || v === 'shortlist' ? v : undefined;
-const storedRuntime = (v: unknown): 'agentic' | 'direct' | undefined =>
-  v === 'agentic' || v === 'direct' ? v : undefined;
 
 // The one upgrade that is not byte-identical (#1687): a station still carrying
 // the retired Candidate Pool toggle and no route of its own is moved to Track
@@ -730,6 +680,15 @@ export async function load() {
         stored.handover?.offsetMinutes, DEFAULTS.handover.offsetMinutes,
       ),
     },
+    // Repaired like the handover offset: a hand-edited 0 must not read as off.
+    autoReturn: {
+      minutes: normalizeAutoReturnMinutes(stored.autoReturn?.minutes, DEFAULTS.autoReturn.minutes),
+    },
+    // Only a literal true turns the live mic on: a hand edit must not open it.
+    mic: {
+      enabled: stored.mic?.enabled === true,
+      maxSeconds: normalizeMicMaxSeconds(stored.mic?.maxSeconds, DEFAULTS.mic.maxSeconds),
+    },
     station:
       typeof stored.station === 'string' && stored.station.trim()
         ? stored.station.trim().slice(0, 80)
@@ -801,6 +760,28 @@ export async function load() {
         typeof stored.privacy?.publishPersonaSouls === 'boolean'
           ? stored.privacy.publishPersonaSouls
           : DEFAULTS.privacy.publishPersonaSouls,
+    },
+    alexa: {
+      enabled:
+        typeof stored.alexa?.enabled === 'boolean'
+          ? stored.alexa.enabled
+          : DEFAULTS.alexa.enabled,
+      skillId:
+        typeof stored.alexa?.skillId === 'string'
+          ? stored.alexa.skillId.trim().slice(0, 200)
+          : DEFAULTS.alexa.skillId,
+      streamMount: effectiveAlexaStreamMount(
+        stored.alexa?.streamMount,
+        stored.stream,
+      ),
+      tokenTtlHours:
+        typeof stored.alexa?.tokenTtlHours === 'number'
+          && Number.isInteger(stored.alexa.tokenTtlHours)
+          && stored.alexa.tokenTtlHours >= 1
+          && stored.alexa.tokenTtlHours <= 168
+          ? stored.alexa.tokenTtlHours
+          : DEFAULTS.alexa.tokenTtlHours,
+      intentPolicy: normalizeAlexaIntentPolicy(stored.alexa?.intentPolicy),
     },
     // Listener-request pipeline gates. Absent/malformed settings.json (every
     // install predating this key) coerces field-by-field to DEFAULTS.requests,
@@ -1011,6 +992,12 @@ export async function load() {
             return [];
           }
         })(),
+        // Same explicit composition rule as compatParams: missing here, the
+        // switch would save and then vanish on the next restart.
+        compatSendLanguage:
+          typeof stored.tts?.cloud?.compatSendLanguage === 'boolean'
+            ? stored.tts.cloud.compatSendLanguage
+            : DEFAULTS.tts.cloud.compatSendLanguage,
       },
       remote: {
         url:
@@ -1276,6 +1263,10 @@ export async function load() {
           typeof stored.embedding?.enrichment?.lastfmTrackTags === 'boolean'
             ? stored.embedding.enrichment.lastfmTrackTags
             : DEFAULTS.embedding.enrichment.lastfmTrackTags,
+        discogsTags:
+          typeof stored.embedding?.enrichment?.discogsTags === 'boolean'
+            ? stored.embedding.enrichment.discogsTags
+            : DEFAULTS.embedding.enrichment.discogsTags,
         lyrics:
           typeof stored.embedding?.enrichment?.lyrics === 'boolean'
             ? stored.embedding.enrichment.lyrics
@@ -1297,6 +1288,9 @@ export async function load() {
     },
     audio: {
       embeddings: typeof stored.audio?.embeddings === 'boolean' ? stored.audio.embeddings : DEFAULTS.audio.embeddings,
+      beatGridBackgroundPaused: stored.audio?.beatGridBackgroundPaused === true,
+      beatGridPickTimeDevice: stored.audio?.beatGridPickTimeDevice === 'gpu' ? 'gpu' : 'cpu',
+      wholeTrackBeatGrids: stored.audio?.wholeTrackBeatGrids === true,
       vocalActivity: typeof stored.audio?.vocalActivity === 'boolean' ? stored.audio.vocalActivity : DEFAULTS.audio.vocalActivity,
       stemCache: typeof stored.audio?.stemCache === 'boolean' ? stored.audio.stemCache : DEFAULTS.audio.stemCache,
       stemCacheGb: Number.isFinite(stored.audio?.stemCacheGb) && stored.audio.stemCacheGb > 0
@@ -1908,6 +1902,22 @@ export async function prepareUpdate(patch, { themeIds }: { themeIds?: ReadonlySe
     const hv = parseSettingsPatchKey<{ offsetMinutes?: number }>('handover', patch.handover);
     if (hv.offsetMinutes !== undefined) next.handover.offsetMinutes = hv.offsetMinutes;
   }
+  if ('mic' in patch) {
+    // `enabled` is a liquidsoap_mic_enabled.txt handoff, read at the mixer's
+    // next start; `maxSeconds` is read live by routes/mic.ts.
+    const mc = parseSettingsPatchKey<{ enabled?: boolean; maxSeconds?: number }>('mic', patch.mic);
+    next.mic = { ...next.mic };
+    if (mc.enabled !== undefined && mc.enabled !== cur.mic.enabled) {
+      next.mic.enabled = mc.enabled;
+      restart = true;
+    }
+    if (mc.maxSeconds !== undefined) next.mic.maxSeconds = mc.maxSeconds;
+  }
+  if ('autoReturn' in patch) {
+    // No restart: broadcast/auto-return-policy.ts reads it on every tick.
+    const ar = parseSettingsPatchKey<{ minutes?: number }>('autoReturn', patch.autoReturn);
+    if (ar.minutes !== undefined) next.autoReturn = { ...next.autoReturn, minutes: ar.minutes };
+  }
   // Show-boundary fade (#1574). Read live by the drain (it stamps liq_cue_out
   // on the next pick that would cross a show change), so no restart and no
   // Liquidsoap handoff file.
@@ -2208,6 +2218,15 @@ export async function prepareUpdate(patch, { themeIds }: { themeIds?: ReadonlySe
       // settings/compat-params.ts.
       if (c.compatParams !== undefined) {
         next.tts.cloud.compatParams = validateCompatParams(c.compatParams);
+      }
+      // openai-compatible: send the persona's ISO language code (see
+      // deliveryHint). A new field, so strict: a non-boolean is refused rather
+      // than coerced. load() still repairs a hand-edited value to off.
+      if (c.compatSendLanguage !== undefined) {
+        if (typeof c.compatSendLanguage !== 'boolean') {
+          throw new Error('tts.cloud.compatSendLanguage must be a boolean');
+        }
+        next.tts.cloud.compatSendLanguage = c.compatSendLanguage;
       }
       // The legacy inline slot is compatibility-owned. Managed providers,
       // including Fish, use process env/state/secrets.env and must never retain
@@ -2587,6 +2606,9 @@ export async function prepareUpdate(patch, { themeIds }: { themeIds?: ReadonlySe
       if (en.lastfmTrackTags !== undefined) {
         next.embedding.enrichment.lastfmTrackTags = !!en.lastfmTrackTags;
       }
+      if (en.discogsTags !== undefined) {
+        next.embedding.enrichment.discogsTags = !!en.discogsTags;
+      }
       if (en.lyrics !== undefined) {
         next.embedding.enrichment.lyrics = !!en.lyrics;
       }
@@ -2631,6 +2653,9 @@ export async function prepareUpdate(patch, { themeIds }: { themeIds?: ReadonlySe
     for (const k of [
       'embeddings',
       'vocalActivity',
+      'beatGridBackgroundPaused',
+      'beatGridPickTimeDevice',
+      'wholeTrackBeatGrids',
       'stemCache',
       'stemCacheGb',
       'analyzeQuietOnly',
@@ -2720,6 +2745,17 @@ export async function prepareUpdate(patch, { themeIds }: { themeIds?: ReadonlySe
       if (ui[k] !== undefined) (next.ui as Record<string, unknown>)[k] = ui[k];
     }
   }
+  if ('alexa' in patch) {
+    const ax = parseSettingsPatchKey<Record<string, unknown>>('alexa', patch.alexa);
+    if (ax.enabled !== undefined) next.alexa.enabled = ax.enabled as boolean;
+    if (ax.skillId !== undefined) next.alexa.skillId = ax.skillId as string;
+    if (ax.streamMount !== undefined) next.alexa.streamMount = ax.streamMount as string;
+    if (ax.tokenTtlHours !== undefined) next.alexa.tokenTtlHours = ax.tokenTtlHours as number;
+    if (ax.intentPolicy !== undefined) next.alexa.intentPolicy = normalizeAlexaIntentPolicy(ax.intentPolicy);
+    if (next.alexa.enabled && !next.alexa.skillId) {
+      throw new Error('Alexa integration requires a Skill ID before it can be enabled');
+    }
+  }
   if ('privacy' in patch) {
     // Field rules on the shared schema; the lock-needs-a-password invariant
     // below is NOT one of them — it reads the MERGED state, so a lock turned on
@@ -2764,6 +2800,9 @@ export async function prepareUpdate(patch, { themeIds }: { themeIds?: ReadonlySe
     }
   }
   if ('qobuz' in patch) next.qobuz = { ...next.qobuz, ...parseSettingsPatchKey<Record<string, unknown>>('qobuz', patch.qobuz) };
+  if (next.alexa.enabled && !isAlexaStreamMountEnabled(next.alexa.streamMount, next.stream)) {
+    throw new Error('enable the selected Alexa stream mount before using it');
+  }
   if ('requests' in patch) {
     // The schema decides "usable or absent" per field; the fallback to the
     // CURRENT value is this spread. Same result as the old per-field ternaries,
