@@ -809,7 +809,15 @@ async function resolveRequestCore(entry: ListenerRequestEntry, signal?: AbortSig
       return resolved({ ack: probe.outcome === 'cooldown' ? queue.cooldownAck(probe.track.id, probe.track.title || '') : queue.dedupAck(probe.track.id), track: { title: probe.track.title, artist: probe.track.artist }, queuePosition: null });
     }
     if (probe.kind === 'absent') {
-      const external = await tryQobuzRequest({ match: matched, text, requester, context: ctx, queue, signal });
+      const external = await tryQobuzRequest({
+        match: matched, text, requester, context: ctx, queue, signal,
+        requestId: entry.id, dedication: entry.dedication,
+        introBudgetMs: () => requestIntroTimeoutMs(entry),
+        waitForCancellation: () => awaitReplacementDecision(entry),
+        isCancelled: cancelled,
+        onQueueCommit: () => { entry.committed = true; },
+      });
+      if (cancelled()) return;
       if (external.kind !== 'queued') throwIfRequestResolutionAborted(signal);
       if (external.kind === 'refused') { entry.outcome = external.outcome || 'no-match'; return failed(external.message); }
       if (external.kind === 'queued') {
