@@ -82,18 +82,20 @@ const stampOf = (item: { startedAt: string }) => Date.parse(item.startedAt);
 const seamLabel = () => q._airedSeam?.label ?? null;
 
 test('a jingle marker already down at the start stamps the heard delay on the outgoing tail', () => {
-  jingleMarker(Date.now() - 20);
+  const markerMs = Date.now() - 20;
+  jingleMarker(markerMs);
   const cur = trackStarts('h1', { crossSec: 8 });
   assert.equal(seamLabel(), 'After jingle');
-  const expected = (Date.now() - 20) + (8 + 5.2) * 1000 - stampOf(cur);
+  const expected = markerMs + (8 + 5.2) * 1000 - stampOf(cur);
   assert.ok(Math.abs(cur.heardDelayMs - expected) < 100, `${cur.heardDelayMs} vs ${expected}`);
   assert.equal(q._jingleSeamRecheck, null, 'found: nothing left to look for');
 });
 
 test('an outgoing track with no cross stamp uses the station crossfade, and a run adds its queued wait', () => {
-  jingleMarker(Date.now() - 20, { queuedSec: 3 });
+  const markerMs = Date.now() - 20;
+  jingleMarker(markerMs, { queuedSec: 3 });
   const cur = trackStarts('h2');
-  const expected = (Date.now() - 20) + (3 + CROSS + 5.2) * 1000 - stampOf(cur);
+  const expected = markerMs + (3 + CROSS + 5.2) * 1000 - stampOf(cur);
   assert.ok(Math.abs(cur.heardDelayMs - expected) < 100, `${cur.heardDelayMs} vs ${expected}`);
 });
 
