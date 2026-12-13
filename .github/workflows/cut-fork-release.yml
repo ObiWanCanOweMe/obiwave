@@ -38,6 +38,15 @@ jobs:
           REVISION: ${{ inputs.revision }}
         run: |
           TAG="$(VERSION="$VERSION" REVISION="$REVISION" node -e "import('./scripts/release/fork-tag.mjs').then(({ makeForkTag }) => process.stdout.write(makeForkTag(process.env.VERSION, process.env.REVISION)))")"
+          # The mirror runs from the tagged tree. A missing pin cannot be
+          # repaired by retrying that immutable release.
+          node --input-type=module - "$TAG" <<'NODE'
+          import { PINNED_CUDA_IMAGE_DIGESTS } from './scripts/security/trivy-policy.mjs';
+          const tag = process.argv[2];
+          if (!/^sha256:[0-9a-f]{64}$/.test(PINNED_CUDA_IMAGE_DIGESTS[tag])) {
+            throw new Error(`Missing CUDA analyzer digest for ${tag}`);
+          }
+          NODE
           BASE_TAG="v${VERSION}"
           git fetch --no-tags https://github.com/perminder-klair/subwave.git "refs/tags/${BASE_TAG}:refs/tags/${BASE_TAG}"
           git rev-parse --verify "refs/tags/${BASE_TAG}^{commit}" >/dev/null

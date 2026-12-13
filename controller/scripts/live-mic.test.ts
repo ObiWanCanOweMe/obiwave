@@ -416,8 +416,8 @@ test('a console that stops answering pings is closed as disconnected', async () 
   const quiet = await client(undefined, { autoPong: false });
   await arm(quiet);
   const holdId = _micSessionForTests()!.holdId;
-  await until(() => _micSessionForTests() === null, 2_000);
-  assert.ok(commands.includes(`mic_hold_cancel ${holdId}`));
+  // finish clears the session before the asynchronous mixer round trip.
+  await until(() => _micSessionForTests() === null && commands.includes(`mic_hold_cancel ${holdId}`), 2_000);
   assert.equal(autoVoiceAllowed(), true, 'the host may talk again');
 
   // A console that does answer stays armed past the same deadline.

@@ -1411,6 +1411,13 @@ test('production timeout covers bounded target and rollback operations', () => {
   assert.match(publish, /deploy-production:[\s\S]*?timeout-minutes: 50/);
 });
 
+test('the release target must pin its CUDA analyzer before tag creation', () => {
+  const pin = cutRelease.indexOf('PINNED_CUDA_IMAGE_DIGESTS[tag]');
+  assert.ok(pin > cutRelease.indexOf('ref: ${{ inputs.target }}'));
+  assert.ok(pin < cutRelease.indexOf('gh release create'));
+  assert.match(cutRelease, /throw new Error\(`Missing CUDA analyzer digest/);
+});
+
 test('fork release defaults to the fork release branch', () => {
   assert.match(
     cutRelease,
