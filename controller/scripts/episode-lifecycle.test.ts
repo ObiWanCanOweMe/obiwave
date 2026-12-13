@@ -49,7 +49,8 @@ function fixtureFetch(): Response {
 
 for (const sameSubject of [false, true]) {
   test(`a same-show takeover resets legacy beats and restores the scheduled episode (${sameSubject ? 'same' : 'different'} subject)`, async t => {
-    let clock = Date.now();
+    // Keep the simulated takeover and its expiry in one scheduled week.
+    let clock = Date.UTC(2026, 11, 9, 12);
     t.mock.method(Date, 'now', () => clock);
     t.mock.method(globalThis, 'fetch', async () => fixtureFetch());
     const id = sameSubject ? 's_same_subject' : 's_new_subject';
@@ -130,7 +131,8 @@ test('upgrading a continuous legacy episode stamps its occurrence without cleari
 
 for (const ending of ['cancel', 'expiry']) {
   test(`explicit session rolls retain scheduled progress across same-show takeover ${ending}`, async t => {
-    let clock = Date.now();
+    // Keep the simulated takeover and its expiry in one scheduled week.
+    let clock = Date.UTC(2026, 11, 9, 12);
     t.mock.method(Date, 'now', () => clock);
     t.mock.method(globalThis, 'fetch', async () => fixtureFetch());
     const id = `s_rolled_${ending}`;
@@ -185,7 +187,8 @@ for (const ending of ['cancel', 'expiry']) {
 
 for (const transition of ['start', 'cancel', 'expiry']) {
   test(`direct recovery retains scheduled progress across same-show takeover ${transition}`, async t => {
-    let clock = Date.now();
+    // Keep the simulated takeover and its expiry in one scheduled week.
+    let clock = Date.UTC(2026, 11, 9, 12);
     t.mock.method(Date, 'now', () => clock);
     t.mock.method(globalThis, 'fetch', async () => fixtureFetch());
     const id = `s_recovery_${transition}`;

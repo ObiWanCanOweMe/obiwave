@@ -5,7 +5,7 @@
 // its subject moved on is dropped, and the greeting uses a plan's angle only
 // while the occurrence and subject it was written from still match.
 import assert from 'node:assert/strict';
-import test, { after } from 'node:test';
+import test, { after, beforeEach, type TestContext } from 'node:test';
 import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -25,6 +25,11 @@ const { buildContextLines } = await import('../src/llm/internal/prompts/context.
 const { introTask, exchangeContextLines } = await import('../src/llm/internal/prompts/programme.js');
 const { NO_SUBJECT_LINE, namedSubjectLine } = await import('../src/broadcast/preparation-subject-wording.js');
 after(() => removeTempDir(root));
+
+// A retry a minute later must still belong to the same scheduled week.
+beforeEach(t => {
+  (t as TestContext).mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 11, 9, 12) });
+});
 
 type PlanDeps = NonNullable<Parameters<typeof programme.prepareBoundaryPlan>[1]>;
 type Plan = Awaited<ReturnType<NonNullable<PlanDeps['generateProgrammePlan']>>>;
@@ -170,7 +175,7 @@ test('the tool fails twice: the plan is told no subject was chosen, and the open
     seen.push(buildContextLines(args.context, { steer: false }).join('\n'));
     return plan('An hour of whatever the night brings');
   } };
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  t.mock.timers.tick(61_000);
   await programme.prepareBoundaryPlan(incoming, deps);
   const view = showPreparation.read({ context: incoming });
   assert.equal(view.status.kind, 'failed');
@@ -196,7 +201,7 @@ test('both catalogue attempts spent: the plan names the chosen subject with no f
   assert.equal(seen.length, 0, 'first catalogue failure: a retry is still due');
 
   // A minute on, the retry fails too: the preparation is settled, ungrounded.
-  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  t.mock.timers.tick(61_000);
   await programme.prepareBoundaryPlan(incoming, deps);
   const view = showPreparation.read({ context: incoming });
   assert.equal(view.status.kind, 'degraded');
