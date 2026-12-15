@@ -1,3 +1,4 @@
+import { unreachableLlmHint } from '../../setup/llm-reach-policy.js';
 import { applyCustomHeadersPatch } from '../../settings/vocab.js';
 import { config } from '../../config.js';
 import * as settings from '../../settings.js';
@@ -76,11 +77,15 @@ function filterForOwner(models: string[], owner: ModelOwner, provider: string): 
   return [...new Set(filtered)].sort();
 }
 
-async function getJson(url: string, init: RequestInit = {}): Promise<unknown> {
+async function getJson(url: string, init: RequestInit = {}, serverName?: string): Promise<unknown> {
   const response = await fetchWithTimeout(url, {
     ...init,
     timeoutMs: 10_000,
     bodyDeadline: true,
+  }).catch((err: unknown) => {
+    const hint = serverName && unreachableLlmHint(err, url, serverName);
+    if (hint) throw new Error(hint, { cause: err });
+    throw err;
   });
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   return response.json();
@@ -223,7 +228,7 @@ export async function discoverModels(input: ModelDiscoveryInput): Promise<ModelD
   if (provider === 'ollama') {
     const connection = resolveCustomConnection(input);
     const url = connection.ollamaUrl || config.ollama.url || 'http://localhost:11434';
-    const payload = await getJson(`${url}/api/tags`);
+    const payload = await getJson(`${url}/api/tags`, {}, 'Ollama');
     const list = (payload as { models?: unknown })?.models;
     models = Array.isArray(list)
       ? list
@@ -247,7 +252,7 @@ export async function discoverModels(input: ModelDiscoveryInput): Promise<ModelD
         ...(connection.apiKey ? { Authorization: `Bearer ${connection.apiKey}` } : {}),
         ...connection.headers,
       },
-    });
+    }, provider === 'locca' ? 'locca' : 'the server');
     models = modelsFromOpenAiPayload(payload);
     return { models: filterForOwner(models, owner, provider), provider };
   }

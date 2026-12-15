@@ -4,6 +4,7 @@ import { isExternalTrackId } from '../music/track-source-id.js';
 
 import express from 'express';
 import { queue } from '../broadcast/queue.js';
+import * as webhooks from '../broadcast/webhooks.js';
 import * as likes from '../broadcast/likes.js';
 import * as subsonic from '../music/subsonic.js';
 import * as db from '../music/library-db.js';
@@ -46,6 +47,30 @@ export function likeLimiterKeyCount(): number {
   return likeHistory.size;
 }
 
+// `track.like` webhook: fired once per NEW like, after the like is stored,
+// fire-and-forget. The track fields are track.play's. An admin body can carry
+// any JSON, so every field leaves as a string or null; the store's own default
+// title applies. Nothing here identifies a listener (no IP, no listenerKey), and
+// nothing here may change the reply: the like is already stored.
+const text = (v: unknown): string | null =>
+  typeof v === 'string' ? v : typeof v === 'number' && Number.isFinite(v) ? String(v) : null;
+
+function notifyLike(track: Record<string, unknown> | null | undefined, via: 'listener' | 'operator', count: number) {
+  try {
+    webhooks.notify('track.like', {
+      title: text(track?.title) || 'unknown',
+      // Blank is null, as in track.play (`artist || null`).
+      artist: text(track?.artist) || null,
+      album: text(track?.album) || null,
+      sourceTrackId: text(track?.id),
+      via,
+      count,
+    });
+  } catch (err) {
+    console.error('[likes] track.like webhook failed:', (err as Error)?.message);
+  }
+}
+
 // Prefers the queue's own current item (full Subsonic song) over the
 // Liquidsoap-reported now-playing (id/title/artist only). Jingles and spoken
 // segments carry no subsonic_id → null → nothing to like.
@@ -83,6 +108,7 @@ router.post('/like', async (req, res) => {
     const result = await likes.recordLike({ track: on.track, startedAt: on.startedAt, ip });
     if (!result.ok) return res.status(409).json({ error: 'Nothing likeable on air right now' });
 
+    if (!result.duplicate) notifyLike({ ...on.track, title: on.track?.title || on.title }, 'listener', result.count);
     if (!result.duplicate && cfg.starInNavidrome && !isExternalTrackId(on.songId)) {
       subsonic.star(on.songId).catch((err) =>
         console.error(`[likes] Navidrome star failed for ${on.songId}:`, err.message),
@@ -160,6 +186,7 @@ router.post('/likes/song/:id', requireAdmin, async (req, res) => {
     const track = await resolveSnapshot(id, req.body);
     const result = await likes.operatorLike(track);
     if (!result.ok) return res.status(400).json({ error: 'A song id is required' });
+    if (result.added) notifyLike(track, 'operator', result.count);
     if (result.added && settings.get()?.likes?.starInNavidrome && !isExternalTrackId(id)) {
       subsonic.star(id).catch((err) =>
         console.error(`[likes] Navidrome star failed for ${id}:`, err.message),

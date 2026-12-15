@@ -27,6 +27,8 @@ const V16_REVISION_4_TAG = 'v1.6.0-obiwave.4';
 const V17_TAG = 'v1.7.0-obiwave.1';
 const V17_REVISION_2_TAG = 'v1.7.0-obiwave.2';
 const V18_TAG = 'v1.8.0-obiwave.1';
+const V137_TAG = 'v1.37.0-obiwave.1';
+const V137_CUDA_DIGEST = 'sha256:9a05a112f7162ea4de419770995668faf5aef20942a37ecee0e48438ebf863b8';
 const V136_TAG = 'v1.36.0-obiwave.2';
 const V136_CUDA_DIGEST = 'sha256:71c8e51f7c2825320d6cce84a0ca3402c3e91796474e91ad9f180170c8ab1fac';
 const V135_TAG = 'v1.35.0-obiwave.1';
@@ -869,6 +871,7 @@ test('a CUDA platform image ID cannot substitute for the pinned repository diges
 });
 
 test('each supported release accepts only its pinned CUDA repository digest', () => {
+  assert.equal(PINNED_CUDA_IMAGE_DIGESTS[V137_TAG], V137_CUDA_DIGEST);
   assert.equal(PINNED_CUDA_IMAGE_DIGESTS[V136_TAG], V136_CUDA_DIGEST);
   assert.equal(PINNED_CUDA_IMAGE_DIGESTS[V135_TAG], V135_CUDA_DIGEST);
   assert.equal(PINNED_CUDA_IMAGE_DIGESTS['v1.34.0-obiwave.1'], 'sha256:a0874a8800574d2291371773360632242548f38893171856441b086145e1c8e1');
@@ -888,6 +891,7 @@ test('each supported release accepts only its pinned CUDA repository digest', ()
     [V17_TAG, V17_CUDA_DIGEST],
     [V17_REVISION_2_TAG, V17_REVISION_2_CUDA_DIGEST],
     [V18_TAG, V18_CUDA_DIGEST],
+    [V137_TAG, V137_CUDA_DIGEST],
     [V136_TAG, V136_CUDA_DIGEST],
     [V135_TAG, V135_CUDA_DIGEST],
     ['v1.34.0-obiwave.1', 'sha256:a0874a8800574d2291371773360632242548f38893171856441b086145e1c8e1'],
@@ -902,7 +906,7 @@ test('each supported release accepts only its pinned CUDA repository digest', ()
       expectedImages: expectedImagesForRelease(tag),
       now: NOW,
     });
-    assert.equal(summary.imageCount, [V135_TAG, V136_TAG].includes(tag) ? 12 : 11);
+    assert.equal(summary.imageCount, [V135_TAG, V136_TAG, V137_TAG].includes(tag) ? 12 : 11);
   }
 });
 
@@ -923,6 +927,7 @@ test('cross-release CUDA digests fail closed', () => {
     [V17_TAG, V16_CUDA_DIGEST],
     [V17_REVISION_2_TAG, V16_CUDA_DIGEST],
     [V18_TAG, V17_CUDA_DIGEST],
+    [V137_TAG, V136_CUDA_DIGEST],
     [V136_TAG, V135_CUDA_DIGEST],
     [V135_TAG, V18_CUDA_DIGEST],
     ['v1.34.0-obiwave.1', V18_CUDA_DIGEST],
