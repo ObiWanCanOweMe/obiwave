@@ -31,19 +31,25 @@ import {
 import { probeFishKey } from '../../llm/speech.js';
 import { checkDjBrain } from '../../llm/dj-brain.js';
 import { lastfmKeyRefusal, lastfmKeyTestMessage } from '../../music/lastfm-tag-policy.js';
+import { unreachableLlmHint } from '../../setup/llm-reach-policy.js';
 
 // Mounted onto the parent settings router in ../settings.ts.
 export const router = express.Router();
 
-// Distill a raw provider/SDK error into a one-line actionable message.
-function briefLlmError(err: unknown, secrets: string[] = []): string {
+// Distill a raw provider/SDK error into a one-line actionable message. With a
+// `target` (a self-hosted server: Ollama, locca, openai-compatible), a
+// connection that never opened is explained by its cause
+// (setup/llm-reach-policy.ts) rather than as undici's bare "fetch failed".
+function briefLlmError(err: unknown, secrets: string[] = [], target?: { url: string; name: string }): string {
+  const hint = target ? unreachableLlmHint(err, target.url, target.name) : null;
   const e = err as { message?: string; toString(): string } | null | undefined;
   // Redact before truncating or splitting sentences: either can otherwise
   // leave a recognizable prefix of an echoed credential in the response.
-  let raw = e?.message || e?.toString() || '';
+  let raw = hint || e?.message || e?.toString() || '';
   for (const secret of [...new Set(secrets)].filter(Boolean).sort((a, b) => b.length - a.length)) {
     raw = raw.split(secret).join('[redacted]');
   }
+  if (hint) return raw;
   const msg = raw.toLowerCase();
   if (msg.includes('401') || msg.includes('unauthorized') || msg.includes('invalid') && msg.includes('key') || msg.includes('incorrect api key')) {
     return 'Key rejected — check it\'s correct and hasn\'t expired';
@@ -617,8 +623,8 @@ router.post('/settings/llm/probe-compat', requireAdmin, async (req, res) => {
   }
   const t0 = Date.now();
   const probeSecrets: string[] = [];
+  let resolvedBaseUrl = typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '';
   try {
-    let resolvedBaseUrl = typeof baseUrl === 'string' ? baseUrl.trim().replace(/\/+$/, '') : '';
     let resolvedApiKey = typeof apiKey === 'string' ? apiKey.trim() : '';
     if (isLiteLlm) {
       const cfg = await resolveLiteLlmRouteConfig({
@@ -685,7 +691,7 @@ router.post('/settings/llm/probe-compat', requireAdmin, async (req, res) => {
     });
     res.json({ ok: true, message: '✓ Model responded', latencyMs: Date.now() - t0 });
   } catch (err: unknown) {
-    res.json({ ok: false, message: briefLlmError(err, probeSecrets), latencyMs: Date.now() - t0 });
+    res.json({ ok: false, message: briefLlmError(err, probeSecrets, { url: resolvedBaseUrl, name: submittedProvider === 'locca' ? 'locca' : 'the server' }), latencyMs: Date.now() - t0 });
   }
 });
 
