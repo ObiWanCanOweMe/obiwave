@@ -98,6 +98,7 @@ const OTHER_PROVIDERS: Array<{ provider: string; search: Record<string, string> 
   { provider: 'duckduckgo', search: {} },
   { provider: 'searxng', search: { baseUrl: 'https://searx.example' } },
   { provider: 'tavily', search: { apiKey: 'tvly-fixture' } },
+  { provider: 'kagi', search: { apiKey: 'kagi-fixture' } },
   { provider: 'brave', search: { apiKey: 'BSA-fixture' } },
   { provider: 'firecrawl', search: { apiKey: 'fc-fixture' } },
   { provider: 'outcrawl', search: { apiKey: 'ock_fixture' } },
@@ -119,7 +120,7 @@ test('searchWeb: every other provider sends the same request with or without an 
   });
 
   for (const { provider, search } of OTHER_PROVIDERS) {
-    await settings.update({ search: { provider, apiKey: '', baseUrl: '', ...search } } as never);
+    await settings.update({ search: { provider, apiKeys: search.apiKey ? { [provider]: search.apiKey } : {}, baseUrl: search.baseUrl || '' } } as never);
     const q = `other-provider-${provider}-${Date.now()}`;
     for (const recency of [undefined, 'week'] as const) {
       sent.length = 0;

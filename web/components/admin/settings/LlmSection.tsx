@@ -687,9 +687,6 @@ export function LlmSection({ data, form, setForm, busy, saveSettings, adminFetch
     // tested as typed; a row still showing the redaction sentinel resolves
     // server-side against the stored value.
     customHeaders: LlmHeaderRow[] = [],
-    // The leg's provider, so a server the station can't reach is named in the
-    // answer (locca, or the generic openai-compatible server).
-    provider = '',
   ) => {
     if (!baseUrlAvailable) { setResult({ ok: false, message: 'Set a Base URL first', latencyMs: 0 }); return; }
     if (!model.trim()) { setResult({ ok: false, message: 'Set a Model first', latencyMs: 0 }); return; }
@@ -1046,7 +1043,6 @@ export function LlmSection({ data, form, setForm, busy, saveSettings, adminFetch
                         setCompatKeyTest,
                         primaryProbeGeneration.current,
                         form.llm.headers,
-                        form.llm.provider,
                       )
                     }
                     disabled={compatKeyTesting || !primaryUrlAvailable}
@@ -1427,7 +1423,6 @@ export function LlmSection({ data, form, setForm, busy, saveSettings, adminFetch
                             setCompatFallbackKeyTest,
                             fallbackProbeGeneration.current,
                             form.llm.fallback.headers,
-                            form.llm.fallback.provider,
                           )
                         }
                         disabled={compatFallbackKeyTesting || !fallbackUrlAvailable}

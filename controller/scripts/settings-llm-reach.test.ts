@@ -1,7 +1,7 @@
 // Settings' LLM connection checks explain a self-hosted server the station
 // cannot reach (setup/llm-reach-policy.ts), as setup's test does, instead of
 // undici's bare "fetch failed": POST /settings/llm/probe-compat (the
-// openai-compatible and locca Test button) and GET /settings/llm/models (model
+// openai-compatible and locca Test button) and POST /settings/llm/models (model
 // discovery, the only check an Ollama leg has). A cloud API and an answer that
 // is not a connection failure keep their own message.
 //
@@ -49,13 +49,17 @@ async function probeCompat(body: Record<string, unknown>) {
   const res = await fetch(`${base}/settings/llm/probe-compat`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ model: 'qwen3', apiKey: 'k', ...body }),
+    body: JSON.stringify({ model: 'qwen3', apiKey: 'fixture-probe-key', ...body }),
   });
   return await res.json() as { ok: boolean; message: string };
 }
 
-async function discover(query: string) {
-  const res = await fetch(`${base}/settings/llm/models?${query}`);
+async function discover(input: Record<string, string>) {
+  const res = await fetch(`${base}/settings/llm/models`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ owner: 'chat', leg: 'primary', ...input }),
+  });
   return await res.json() as { ok: boolean; error?: string };
 }
 
@@ -87,7 +91,7 @@ test('probe-compat keeps its own words for an answer that is not a connection fa
 
 test('Ollama discovery explains a refused host connection', async (t) => {
   unreachable(t, 'ECONNREFUSED');
-  const body = await discover(`provider=ollama&ollamaUrl=${encodeURIComponent('http://host.docker.internal:11434')}`);
+  const body = await discover({ provider: 'ollama', ollamaUrl: 'http://host.docker.internal:11434' });
   assert.equal(body.ok, false);
   assert.match(body.error!, /Nothing answered Ollama at http:\/\/host\.docker\.internal:11434/);
   assert.match(body.error!, /OLLAMA_HOST=0\.0\.0\.0/);
@@ -95,12 +99,12 @@ test('Ollama discovery explains a refused host connection', async (t) => {
 
 test('openai-compatible discovery explains an unknown host name', async (t) => {
   unreachable(t, 'ENOTFOUND');
-  const body = await discover(`provider=openai-compatible&baseUrl=${encodeURIComponent('http://llm.lan:8000/v1')}`);
+  const body = await discover({ provider: 'openai-compatible', baseUrl: 'http://llm.lan:8000/v1' });
   assert.match(body.error!, /No address found for llm\.lan/);
 });
 
 test('discovery for a cloud provider keeps its own error', async () => {
-  const body = await discover('provider=anthropic');
+  const body = await discover({ provider: 'anthropic' });
   assert.equal(body.ok, false);
-  assert.equal(body.error, 'ANTHROPIC_API_KEY not set');
+  assert.equal(body.error, 'Anthropic API key not set');
 });
