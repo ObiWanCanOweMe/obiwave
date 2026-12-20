@@ -62,7 +62,16 @@ test('post-jingle publication retains pre-cross identity and waits for the incom
   assert.match(radio, /metadata\.map\(update=false, fun \(chunk\) -> begin\s+if not published\(\) then/);
   assert.match(radio, /publish\(original\)/);
   assert.match(radio, /stamped = list\.append\(\[\("subwave_music_started_at", string\(time\(\)\)\)\], m\)/);
-  assert.ok(!radio.includes('radio.on_metadata('), 'outgoing metadata replay never owns now-playing');
+  // The final mix may stamp output timing only. Never feed its replayed
+  // outgoing metadata back into the pre-cross publication path.
+  const hooks = [...radio.matchAll(/^radio\.on_metadata\(synchronous=true, fun \(m\) -> begin([\s\S]*?)^end\)$/gm)];
+  assert.equal(radio.match(/radio\.on_metadata\(/g)?.length, 1);
+  assert.equal(hooks.length, 1);
+  const clock = hooks[0]![1]!;
+  assert.match(clock, /m\["liq_cross_replayed_metadata"\] != "true"/);
+  assert.match(clock, /stream_clock := /);
+  assert.doesNotMatch(clock, /on_meta\b|music_metadata|publish_music_meta|file\.write|now-playing\.json/);
+  assert.equal(radio.match(/file\.write\([^)]*now-playing\.json/g)?.length, 1, 'only one now-playing writer');
 });
 
 test('every incoming-side gesture stands down on a jingle\'s seam', () => {
