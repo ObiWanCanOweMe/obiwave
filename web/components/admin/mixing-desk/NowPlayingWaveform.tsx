@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type WaveSurfer from 'wavesurfer.js';
 import { ArrowLeftToLine, ArrowRightToLine, AudioLines, Disc3 } from 'lucide-react';
 import { useStationFeed } from '../../../hooks/useStationFeed';
-import { adminJson, adminResponse, useAdminQuery } from '../../../lib/admin-query';
+import { adminJson, useAdminQuery } from '../../../lib/admin-query';
 import { useAdminAuth } from '../../../lib/adminAuth';
 import { createColorProbe, mix, readThemeRgb, watchTheme } from '../../../lib/theme-rgb';
 import styles from './NowPlayingWaveform.module.css';
@@ -138,17 +138,16 @@ function DeckSegment({ id, adminFetch, color, pxPerSec, expectedDuration, played
     let instance: WaveSurfer | null = null;
     void (async () => {
       try {
+        // These previews belong to this WaveSurfer instance and expire with the clip.
         // admin-query-imperative: now-playing-waveform-peaks
-        const endpoint = mixClip ? `/now-playing/stem-mix-peaks?clip=${encodeURIComponent(mixClip)}`
-          : `/now-playing/waveform-peaks?id=${encodeURIComponent(id)}`;
-        const [response, gridResponse] = await Promise.all([
-          adminResponse(adminFetch, endpoint, { signal: abort.signal }),
-          mixClip
-            ? adminResponse(adminFetch, `/now-playing/waveform-peaks?id=${encodeURIComponent(id)}`, { signal: abort.signal })
-              .then(result => result.json() as Promise<WaveformPeakResponse>).catch(() => null)
-            : Promise.resolve(null),
-        ]);
-        const waveform = await response.json() as WaveformPeakResponse;
+        const track = adminJson<WaveformPeakResponse>(adminFetch, `/now-playing/waveform-peaks?id=${encodeURIComponent(id)}`, undefined, abort.signal);
+        const [waveform, gridResponse] = mixClip
+          ? await Promise.all([
+              // admin-query-imperative: stem-mix-peaks
+              adminJson<WaveformPeakResponse>(adminFetch, `/now-playing/stem-mix-peaks?clip=${encodeURIComponent(mixClip)}`, undefined, abort.signal),
+              track.catch(() => null),
+            ])
+          : [await track, null];
         if (abort.signal.aborted || !host.current) return;
         const grid = mixClip ? gridResponse : waveform;
         if (grid) setBeatGrid({ beatsMs: grid.beatsMs ?? [], downbeatsMs: grid.downbeatsMs ?? [] });

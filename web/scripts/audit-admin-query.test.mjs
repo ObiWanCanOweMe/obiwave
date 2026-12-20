@@ -10,6 +10,12 @@ const audit = path.resolve(import.meta.dirname, 'audit-admin-query.mjs');
 // The production audit deliberately fails stale imperative entries, so an
 // isolated ownership fixture supplies one exact call for every classification.
 const validImperativeFixtures = {
+  'mixing-desk/NowPlayingWaveform.tsx': `export async function run(adminFetch, id, clip) {
+  // admin-query-imperative: now-playing-waveform-peaks
+  await adminJson(adminFetch, \`/now-playing/waveform-peaks?id=\${id}\`);
+  // admin-query-imperative: stem-mix-peaks
+  return adminJson(adminFetch, \`/now-playing/stem-mix-peaks?clip=\${clip}\`);
+}\n`,
   'AdminShell.tsx': `export async function run() {
   // admin-query-imperative: first-run-redirect
   return fetch('/api/onboarding/status');

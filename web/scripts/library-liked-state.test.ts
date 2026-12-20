@@ -239,6 +239,7 @@ async function verifyLibraryPanelOwnsAsyncResultsAndClearMutations() {
     removeEventListener: () => {},
   };
   const fakeDocument = {
+    documentElement: { classList: { contains: () => false } },
     body: { nodeType: 1, style: {} },
     querySelector: () => null,
     addEventListener: () => {},
