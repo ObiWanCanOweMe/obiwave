@@ -115,6 +115,7 @@ const defaultOwnershipRegistry = [
       { file: 'PlaylistBuilderPanel.tsx', owner: 'fetchQuery', property: 'queryFn', count: 2 },
       { file: 'playlist-builder/Crate.tsx', owner: 'fetchQuery', property: 'queryFn', count: 1 },
       { file: 'playlist-builder/queries.ts', owner: 'useAdminQuery', property: 'request', count: 1 },
+      { file: 'StemBeatsCueReadyList.tsx', owner: 'useAdminQuery', property: 'request', count: 1 },
     ],
   },
   {
@@ -148,6 +149,10 @@ const ownershipRegistry = ownershipArg === -1
 // endpoint expression). A matching marker must be immediately above the call;
 // unused entries fail so this list cannot become a filename-only exemption.
 const allowed = new Map([
+  ['mixing-desk/NowPlayingWaveform.tsx', new Map([
+    ['now-playing-waveform-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/waveform-peaks\?id=\$\{\}$/ }],
+    ['stem-mix-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/stem-mix-peaks\?clip=\$\{\}$/ }],
+  ])],
   ['AdminShell.tsx', new Map([
     ['first-run-redirect', { callee: 'nativeFetch', method: 'GET', path: /\/onboarding\/status$/ }],
   ])],

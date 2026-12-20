@@ -1011,9 +1011,10 @@ test('controller quality provisions the pinned NumPy prerequisite for vocal-gate
   assert.match(dependencyStep, /python3 -m venv \.venv-analyzer-tests/);
   assert.match(
     dependencyStep,
-    /\.venv-analyzer-tests\/bin\/python -m pip install .*numpy==2\.2\.6/,
+    /\.venv-analyzer-tests\/bin\/python -m pip install .*--only-binary=:all: numpy==2\.5\.2/,
   );
   assert.match(dependencyStep, /\.venv-analyzer-tests\/bin.*GITHUB_PATH/);
+  assert.ok(analyzerPythonWrapper.includes("const NUMPY_VERSION = '2.5.2'"), 'local analyzer tests use the CI wheel version');
   assert.match(analyzerPythonWrapper, /'vocal_gate_test\.py'/, 'vocal gate must remain in npm test');
 });
 

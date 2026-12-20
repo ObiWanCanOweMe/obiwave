@@ -5,6 +5,7 @@
 // Part of the settings/ split — see ../settings.ts for the public barrel.
 
 import {
+  TRANSITION_EFFECTS,
   DJ_PROMPT_LIMIT,
   DjPromptEntry,
   NormalizedShow,
@@ -15,7 +16,7 @@ import {
   Webhook,
   emptyWeek,
 } from './vocab.js';
-import { DEFAULTS, coerceMaxTrackSeconds, coerceMinTrackLengthSeconds } from './defaults.js';
+import { BOUNDS, DEFAULTS, coerceMaxTrackSeconds, coerceMinTrackLengthSeconds } from './defaults.js';
 // The webhook rules themselves, so this lenient path and update()'s strict one
 // cannot restate them differently — see normalizeWebhooks below.
 import { WEBHOOK_ID_RE, webhookSchema, type WebhookParsed } from '../schemas/webhook.js';
@@ -396,4 +397,37 @@ export function normalizeWebhooks(raw: unknown): Webhook[] {
   // resolving the redaction sentinel against nothing would blank a stored
   // header rather than leave it alone.
   return resolveWebhookIds(rows);
+}
+
+/** Repair missing or malformed transition settings when loading station state. */
+export function normalizeTransitions(stored: Partial<typeof DEFAULTS.transitions> | null | undefined): typeof DEFAULTS.transitions {
+  return {
+    stemsEnabled: typeof stored?.stemsEnabled === 'boolean' ? stored.stemsEnabled : DEFAULTS.transitions.stemsEnabled,
+    stemsStyle: stored?.stemsStyle === 'new-style' ? 'new-style' : 'legacy',
+    cacheNewStyleStems: stored?.cacheNewStyleStems === true,
+    newStyleStemBlends: typeof stored?.newStyleStemBlends === 'boolean' ? stored.newStyleStemBlends : DEFAULTS.transitions.newStyleStemBlends,
+    pairDrain: typeof stored?.pairDrain === 'boolean' ? stored.pairDrain : DEFAULTS.transitions.pairDrain,
+    stemBlends: typeof stored?.stemBlends === 'boolean' ? stored.stemBlends : DEFAULTS.transitions.stemBlends,
+    newStyleStemBeats: stored?.newStyleStemBeats === true,
+    pickTimeStems: typeof stored?.pickTimeStems === 'boolean' ? stored.pickTimeStems : DEFAULTS.transitions.pickTimeStems,
+    equalPowerCrossfade: typeof stored?.equalPowerCrossfade === 'boolean' ? stored.equalPowerCrossfade : DEFAULTS.transitions.equalPowerCrossfade,
+    fadeAudibleEnd: typeof stored?.fadeAudibleEnd === 'boolean' ? stored.fadeAudibleEnd : DEFAULTS.transitions.fadeAudibleEnd,
+    // A hand edit out of range (or not a number) repairs to the default.
+    fadeAudibleEndDb:
+      typeof stored?.fadeAudibleEndDb === 'number' &&
+      stored.fadeAudibleEndDb >= BOUNDS.fadeAudibleEndDb.min &&
+      stored.fadeAudibleEndDb <= BOUNDS.fadeAudibleEndDb.max
+        ? stored.fadeAudibleEndDb
+        : DEFAULTS.transitions.fadeAudibleEndDb,
+    tailFromCurve: typeof stored?.tailFromCurve === 'boolean' ? stored.tailFromCurve : DEFAULTS.transitions.tailFromCurve,
+    // Per-effect kill switches (#1565) — same absent-means-default repair as
+    // every sibling, and the default is `true`, so a stored block missing a
+    // field (or missing entirely) normalises to the whole kit on.
+    effects: Object.fromEntries(TRANSITION_EFFECTS.map(k => [
+      k,
+      typeof stored?.effects?.[k] === 'boolean'
+        ? stored.effects[k]
+        : DEFAULTS.transitions.effects[k],
+    ])) as typeof DEFAULTS.transitions.effects,
+  };
 }

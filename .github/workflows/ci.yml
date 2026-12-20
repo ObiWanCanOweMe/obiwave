@@ -95,7 +95,7 @@ jobs:
         if: matrix.package == 'controller'
         run: |
           python3 -m venv .venv-analyzer-tests
-          .venv-analyzer-tests/bin/python -m pip install --disable-pip-version-check --no-cache-dir numpy==2.2.6
+          .venv-analyzer-tests/bin/python -m pip install --disable-pip-version-check --no-cache-dir --only-binary=:all: numpy==2.5.2
           echo "$PWD/.venv-analyzer-tests/bin" >> "$GITHUB_PATH"
 
       # Controller test typechecking imports web helpers and their dependencies.

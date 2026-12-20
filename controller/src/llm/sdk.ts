@@ -17,3 +17,4 @@ export {
   modelTolerant,
 } from './internal/core/pure.js';
 export { retryAfterMs, withDeadline } from './internal/core/retry.js';
+export { isHoldError, withHoldBypass } from './internal/core/hold.js';
