@@ -202,6 +202,7 @@ export const config = {
     // On-demand SFX channel; radio.liq's sfx_queue mixes it UNDER the DJ voice.
     sfxFile: `${STATE_DIR}/sfx.txt`,
     autoPlaylist: `${STATE_DIR}/auto.m3u`,
+    streamClockFile: `${STATE_DIR}/stream-clock.json`,
     nowPlayingFile: `${STATE_DIR}/now-playing.json`,
     // Written by radio.liq when a jingle starts feeding (issue #997). Jingles
     // play outside the controller's voice serialiser, so airVoice reads this to
