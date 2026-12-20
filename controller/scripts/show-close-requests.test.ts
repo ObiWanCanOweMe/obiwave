@@ -12,6 +12,7 @@
 
 import test, { after, beforeEach, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -42,6 +43,10 @@ await settings.load();
 
 const app = express();
 app.use(express.json());
+// Settings changes also start a background playlist refresh. Count only
+// network calls descended from the listener request, including async lookups.
+const requestScope = new AsyncLocalStorage<boolean>();
+app.post('/request', (_req, _res, next) => requestScope.run(true, () => next()));
 app.use(requestRouter);
 app.use(publicRouter);
 app.use(djRouter);
@@ -59,15 +64,14 @@ const SONG = { id: 'song-1', title: 'Harbour Lights', artist: 'The Fixture Band'
 const subsonicOk = (body: Record<string, unknown>) =>
   Response.json({ 'subsonic-response': { status: 'ok', version: '1.16.1', ...body } });
 
-// Every outside call is counted: a refused request must make none (no
-// resolution, no model call), and the rest answer as an offline station would.
+// Stub all external calls, including unrelated playlist refreshes.
 let outside = 0;
 function stubNetwork(t: TestContext) {
   outside = 0;
   t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
     const url = String(input instanceof Request ? input.url : input);
     if (url.startsWith(base)) return realFetch(input, init);
-    outside++;
+    if (requestScope.getStore()) outside++;
     if (url.includes('/rest/getSong')) return subsonicOk({ song: SONG });
     if (url.includes('/rest/')) return subsonicOk({});
     throw new Error('offline');
@@ -354,6 +358,7 @@ test('a show without the switch takes requests as before', async (t) => {
   assert.equal(res.status, 202, await res.clone().text());
   const { requestId } = await res.json() as { requestId: string };
   await settled(requestId);
+  assert.ok(outside > 0, 'the counter observes resolution when requests are open');
 });
 
 test('an operator push on a closing show still queues', async (t) => {

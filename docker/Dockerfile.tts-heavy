@@ -95,6 +95,8 @@ RUN python3 -m venv /opt/chatterbox/venv && \
 # needs torch>=2.5 / numpy>=2; torch held at the same 2.6.0 CPU wheel. Its
 # default "english" model is english_2026-10 (2.1.0's was english_2026-04).
 #
+# PocketTTS calls get_vocab_size during model load. tokenizers 1.0 removed
+# that API, but importing TTSModel still succeeds. Check it without weights.
 # Voice cloning (#238) is a pure RUNTIME concern: the gated kyutai/pocket-tts
 # weights download lazily on first /speak once HF_TOKEN is set in the compose
 # env (no ARG here — the build bakes no weights).
@@ -104,11 +106,11 @@ RUN python3 -m venv /opt/pocket-tts/venv && \
     /opt/pocket-tts/venv/bin/pip install --no-cache-dir \
       --index-url https://download.pytorch.org/whl/cpu \
       --extra-index-url https://pypi.org/simple \
-      torch==2.6.0 scipy==1.17.1 pocket-tts==4.0.1 && \
+      torch==2.6.0 scipy==1.17.1 pocket-tts==4.0.1 tokenizers==0.23.3 && \
     /opt/pocket-tts/venv/bin/pip install --no-cache-dir \
       setuptools==83.0.0 wheel==0.47.0 msgpack==1.2.1 && \
     /opt/pocket-tts/venv/bin/python -c \
-      "from pocket_tts import TTSModel" && \
+      "from pocket_tts import TTSModel; from tokenizers import Tokenizer, models; Tokenizer(models.WordLevel()).get_vocab_size()" && \
     /opt/pocket-tts/venv/bin/pip check && \
     find /opt/pocket-tts/venv -depth -type d -name __pycache__ -exec rm -rf {} + && \
     SP=/opt/pocket-tts/venv/lib/python3.11/site-packages && \
