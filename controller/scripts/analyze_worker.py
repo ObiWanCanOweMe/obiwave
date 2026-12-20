@@ -1833,8 +1833,8 @@ def ensure_demucs_stereo(audio):
     arr = np.asarray(audio, dtype=np.float32)
     if arr.ndim == 1:
         return np.vstack([arr, arr])
-    if arr.ndim != 2:
-        return arr.reshape(1, -1).repeat(2, axis=0)
+    if arr.ndim != 2 or arr.shape[0] < 1:
+        raise ValueError(f"Demucs input has invalid shape {tuple(arr.shape)}")
     if arr.shape[0] == 1:
         return np.vstack([arr[0], arr[0]])
     if arr.shape[0] == 2:
@@ -1874,14 +1874,6 @@ class VocalActivityDetector:
 
         stereo = ensure_demucs_stereo(stereo)
         wav = torch.from_numpy(np.ascontiguousarray(stereo, dtype=np.float32))
-        if wav.ndim == 1:
-            wav = wav.unsqueeze(0).repeat(2, 1)
-        elif wav.ndim != 2 or wav.shape[0] < 1:
-            raise ValueError(f"Demucs input has invalid shape {tuple(wav.shape)}")
-        elif wav.shape[0] == 1:
-            wav = wav.repeat(2, 1)
-        elif wav.shape[0] > 2:
-            wav = wav.mean(dim=0, keepdim=True).repeat(2, 1)
         from demucs.apply import apply_model
 
         if device == "cpu":

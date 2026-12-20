@@ -33,7 +33,7 @@ export function MusicSourceSection({ adminFetch, enabled }: { adminFetch: AdminF
   const viewError = statusQuery.isError ? errorMessage(statusQuery.error) : null;
   return (
     <div data-card={cardAnchor('Music source page')} className="grid gap-4">
-      <SourceTab adminFetch={adminFetch} view={statusQuery.data} viewError={viewError} />
+      <SourceTab active={enabled} adminFetch={adminFetch} view={statusQuery.data} viewError={viewError} />
       <div className="text-[13px] text-muted">
         The router&rsquo;s channels, signal path and service matrix are on the{' '}
         <Link href={DIAGNOSTICS_PAGE} className="underline">Music source page</Link>.

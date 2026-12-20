@@ -154,6 +154,7 @@ import {
   SKILL_RENAMES,
   normalizeArchiveRetentionDays,
   normalizeBackups,
+  normalizeTransitions,
   normalizeTaggerAuto,
   normalizeDjPrompts,
   normalizeDuckDepth,
@@ -1343,35 +1344,7 @@ export async function load() {
         ? Math.max(1, Math.min(120, Math.floor(stored.audio.analyzeQuietMinutes)))
         : DEFAULTS.audio.analyzeQuietMinutes,
     },
-    transitions: {
-      stemsEnabled: typeof stored.transitions?.stemsEnabled === 'boolean' ? stored.transitions.stemsEnabled : DEFAULTS.transitions.stemsEnabled,
-      stemsStyle: stored.transitions?.stemsStyle === 'new-style' ? 'new-style' : 'legacy',
-      cacheNewStyleStems: stored.transitions?.cacheNewStyleStems === true,
-      newStyleStemBlends: typeof stored.transitions?.newStyleStemBlends === 'boolean' ? stored.transitions.newStyleStemBlends : DEFAULTS.transitions.newStyleStemBlends,
-      pairDrain: typeof stored.transitions?.pairDrain === 'boolean' ? stored.transitions.pairDrain : DEFAULTS.transitions.pairDrain,
-      stemBlends: typeof stored.transitions?.stemBlends === 'boolean' ? stored.transitions.stemBlends : DEFAULTS.transitions.stemBlends,
-      newStyleStemBeats: stored.transitions?.newStyleStemBeats === true,
-      pickTimeStems: typeof stored.transitions?.pickTimeStems === 'boolean' ? stored.transitions.pickTimeStems : DEFAULTS.transitions.pickTimeStems,
-      equalPowerCrossfade: typeof stored.transitions?.equalPowerCrossfade === 'boolean' ? stored.transitions.equalPowerCrossfade : DEFAULTS.transitions.equalPowerCrossfade,
-      fadeAudibleEnd: typeof stored.transitions?.fadeAudibleEnd === 'boolean' ? stored.transitions.fadeAudibleEnd : DEFAULTS.transitions.fadeAudibleEnd,
-      // A hand edit out of range (or not a number) repairs to the default.
-      fadeAudibleEndDb:
-        typeof stored.transitions?.fadeAudibleEndDb === 'number' &&
-        stored.transitions.fadeAudibleEndDb >= BOUNDS.fadeAudibleEndDb.min &&
-        stored.transitions.fadeAudibleEndDb <= BOUNDS.fadeAudibleEndDb.max
-          ? stored.transitions.fadeAudibleEndDb
-          : DEFAULTS.transitions.fadeAudibleEndDb,
-      tailFromCurve: typeof stored.transitions?.tailFromCurve === 'boolean' ? stored.transitions.tailFromCurve : DEFAULTS.transitions.tailFromCurve,
-      // Per-effect kill switches (#1565) — same absent-means-default repair as
-      // every sibling, and the default is `true`, so a stored block missing a
-      // field (or missing entirely) normalises to the whole kit on.
-      effects: Object.fromEntries(TRANSITION_EFFECTS.map(k => [
-        k,
-        typeof stored.transitions?.effects?.[k] === 'boolean'
-          ? stored.transitions.effects[k]
-          : DEFAULTS.transitions.effects[k],
-      ])) as typeof DEFAULTS.transitions.effects,
-    },
+    transitions: normalizeTransitions(stored.transitions),
     sfx: {
       enabled: typeof stored.sfx?.enabled === 'boolean' ? stored.sfx.enabled : DEFAULTS.sfx.enabled,
     },

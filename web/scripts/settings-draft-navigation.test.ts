@@ -58,7 +58,7 @@ Object.defineProperty(globalThis, 'document', {
   configurable: true,
   value: {
     head: { appendChild: () => {} },
-    documentElement: { getAttribute: () => null },
+    documentElement: { getAttribute: () => null, classList: { contains: () => false } },
     hidden: false,
     activeElement: null,
     createElement: () => ({ appendChild: () => {} }),
@@ -404,7 +404,11 @@ async function main() {
     assert.equal(passwordInputs(renderer, 'library')[0]!.props.value, 'embedding-draft-secret');
 
     await navigate(renderer, 'Music source');
-    assert.equal(replacedPaths.at(-1), '/admin/music?tab=source', 'Settings forwards to the Music source editor');
+    assert.equal(replacedPaths.includes('/admin/music?tab=source'), false, 'Settings keeps the editor inline');
+    await type(inputById(renderer, 'nv-pass'), 'inline-draft-secret');
+    await navigate(renderer, 'Station');
+    await navigate(renderer, 'Music source');
+    assert.equal(inputById(renderer, 'nv-pass').props.value, 'inline-draft-secret');
 
     const editor = () => renderer.root.find(node => node.props['data-music-source-editor'] === true);
     const showSourceTab = (tab: string) => act(async () => {
@@ -429,7 +433,7 @@ async function main() {
 
     const secretValues = [
       'tts-draft-secret', 'llm-primary-secret', 'llm-fallback-secret',
-      'embedding-draft-secret', 'navidrome-draft-secret',
+      'embedding-draft-secret', 'inline-draft-secret', 'navidrome-draft-secret',
     ];
     const persisted = JSON.stringify({ storage: [...storage], storageWrites });
     const cached = JSON.stringify(client.getQueryCache().getAll().map(query => query.state.data));

@@ -128,7 +128,7 @@ const JUMP_MAX_FRAMES = 60;
 // Defer each expensive section until its first visit, then keep it mounted for
 // the life of SettingsPanel so navigation and search cannot destroy a draft.
 // Nothing here is persisted to TanStack Query or browser storage.
-const RETAINED_DRAFT_SECTIONS = new Set<SectionId>(['llm', 'tts', 'library']);
+const RETAINED_DRAFT_SECTIONS = new Set<SectionId>(['llm', 'tts', 'library', 'music']);
 
 interface RetainedDraftSectionProps {
   section: SectionId;
@@ -762,8 +762,13 @@ export default function SettingsPanel({ hosted = false }: { hosted?: boolean }) 
                 saveSettings={saveSettings} fieldErrors={fieldErrors}
               />
             )}
-            {activeSection === 'music' && (
-              <MusicSourceSection adminFetch={adminFetch} enabled={hydrated && !needsAuth} />
+            {retainedSections.music && (
+              <RetainedDraftSection
+                section="music" active={activeSection === 'music'} saveSlot={saveSlot}
+                reportDirty={reportDirty} advOpen={!!advOpen.music} setAdvOpen={setSectionAdvOpen}
+              >
+                <MusicSourceSection adminFetch={adminFetch} enabled={activeSection === 'music' && hydrated && !needsAuth} />
+              </RetainedDraftSection>
             )}
             {activeSection === 'theme' && (
               <ThemeSection

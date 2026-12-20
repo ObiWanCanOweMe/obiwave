@@ -58,16 +58,17 @@ class PickWindowCacheTest(unittest.TestCase):
         detector.sources = ["drums"]
         wave = MagicMock(ndim=2, shape=(2, 8))
         torch = SimpleNamespace(from_numpy=lambda _: wave, no_grad=nullcontext)
-        numpy = SimpleNamespace(ascontiguousarray=lambda value, dtype: value, float32="float32")
+        numpy = SimpleNamespace(asarray=lambda value, dtype: value,
+                                ascontiguousarray=lambda value, dtype: value, float32="float32")
         apply_model = MagicMock()
         demucs_apply = SimpleNamespace(apply_model=apply_model)
         with patch.dict("sys.modules", {"numpy": numpy, "torch": torch, "demucs.apply": demucs_apply}), \
                 patch.object(worker, "resolve_device", return_value="cuda") as resolve:
-            detector.separate(object(), device="cpu")
+            detector.separate(wave, device="cpu")
             resolve.assert_not_called()
             detector.model.cpu.assert_called_once()
             self.assertEqual(apply_model.call_args.kwargs["device"], "cpu")
-            detector.separate(object())
+            detector.separate(wave)
             resolve.assert_called_once()
             self.assertEqual(apply_model.call_args.kwargs["device"], "cuda")
 
