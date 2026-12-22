@@ -80,7 +80,7 @@ import { buildSeamRead, noteSpokenClip, readSeamMarkers } from './seam-read.js';
 import { logEvent } from '../observability/events.js';
 import { recordPlaybackFailure } from '../observability/playback-failures.js';
 import { djCallsAllowed, isStreamOffAir, presentListeners, programmePaused, setStreamOffAir } from './listeners.js';
-import { autoVoiceAllowed, micYields, trackLineVoiceAllowed } from './voice-policy.js';
+import { stationAllowsAutoVoice, micYields, trackLineVoiceAllowed } from './voice-policy.js';
 import { speakClockAllowed, stationIdDaypartDrifted, stationIdDaypartStamp } from './clock-policy.js';
 import { standInToken } from './stand-in-policy.js';
 import { foldLabels, scriptLeakVerdict } from '../util/script-leak-policy.js';
@@ -4283,7 +4283,7 @@ class Queue {
     // A rendered automatic segment may wait across a live mute toggle. Refuse
     // it before committing silence; once pauseId exists the matching voice
     // must remain deliverable or the mixer would air an unfilled gap.
-    if (p.pauseAutomatic && !autoVoiceAllowed()) {
+    if (p.pauseAutomatic && !stationAllowsAutoVoice()) {
       this.dropPendingVoice('station voice is off');
       return false;
     }
@@ -4485,7 +4485,7 @@ class Queue {
     // and clean the autonomous clip. Manual pause holds can use this slot too,
     // including after a request or stem blend forces ducked fallback; only
     // their explicit false provenance keeps the operator override.
-    if (this._pendingVoice?.pauseAutomatic !== false && !autoVoiceAllowed()) {
+    if (this._pendingVoice?.pauseAutomatic !== false && !stationAllowsAutoVoice()) {
       this.dropPendingVoice('station voice is off');
       return;
     }

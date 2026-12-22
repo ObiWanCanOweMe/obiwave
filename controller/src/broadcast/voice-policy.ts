@@ -11,12 +11,18 @@ export function voiceEnabled(): boolean {
   return settings.get()?.tts?.enabled !== false;
 }
 
+// A rendered segment is discarded when the station disables autonomous
+// speech. A busy mic only postpones it until a suitable boundary.
+export function stationAllowsAutoVoice(): boolean {
+  return aiOnAir() && voiceEnabled();
+}
+
 // May an AUTONOMOUS talk moment start? Manual runners must NOT call this.
 // Both the station mode and the voice switch must allow it, and no DJ's live
 // mic may be armed or open (S20): the host never talks over, or right into,
 // a person on the mic.
 export function autoVoiceAllowed(): boolean {
-  return aiOnAir() && voiceEnabled() && !micBusy();
+  return stationAllowsAutoVoice() && !micBusy();
 }
 
 // May a track's own line (its link or request intro) air? The station switch

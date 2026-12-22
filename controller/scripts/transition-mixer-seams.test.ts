@@ -71,7 +71,7 @@ test('post-jingle publication retains pre-cross identity and waits for the incom
   assert.match(clock, /m\["liq_cross_replayed_metadata"\] != "true"/);
   assert.match(clock, /stream_clock := /);
   assert.doesNotMatch(clock, /on_meta\b|music_metadata|publish_music_meta|file\.write|now-playing\.json/);
-  assert.equal(radio.match(/file\.write\([^)]*now-playing\.json/g)?.length, 1, 'only one now-playing writer');
+  assert.equal(radio.match(/file\.write\([^\n]*now-playing\.json/g)?.length, 1, 'only one now-playing writer');
 });
 
 test('every incoming-side gesture stands down on a jingle\'s seam', () => {
