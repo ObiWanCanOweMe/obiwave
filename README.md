@@ -110,8 +110,7 @@ is the second kind:
   by Navidrome, Jellyfin, Plex or a source plugin. The LLM picks what's next and talks
   between tracks. It doesn't generate music and it doesn't replace your taste.
 - **Self-hosted and swappable.** Runs on one Linux box behind Cloudflare. The
-  LLM provider is swappable at runtime (Ollama, Anthropic, OpenAI, Google,
-  OpenRouter, Vercel AI Gateway) with no redeploy.
+  LLM provider is swappable at runtime with no redeploy.
 
 ## Quick start (CLI — recommended)
 
@@ -259,7 +258,7 @@ npm start -- status             # compose env, services, now-playing, recent eve
 npm start -- doctor             # full diagnostic sweep
 npm start -- start dev          # docker compose up -d (dev or prod)
 npm start -- restart broadcast  # plain restart (radio.liq is bind-mounted in dev)
-npm start -- restart controller # rebuild + recreate (source is COPY-d at build)
+npm start -- restart controller # prod: rebuild + recreate (source is COPY-d at build)
 npm start -- logs controller    # tail one service
 npm start -- listen             # open the web player in a browser
 npm start -- admin              # open the admin console in a browser
@@ -268,7 +267,7 @@ npm start -- stop               # docker compose down (confirms first)
 
 ## Production deploy
 
-Single Linux host, Cloudflare terminating TLS, Caddy routing to four internal
+Single Linux host, Cloudflare terminating TLS, Caddy routing to the internal
 services. The [no-CLI quickstart above](#quick-start-no-cli-raw-docker) is
 the canonical path: `curl` two files, fill in three vars, `docker compose
 up -d`, finish setup in the browser. See **[`DEPLOY.md`](DEPLOY.md)** for host
@@ -296,7 +295,7 @@ Icecast stream on `:7702` (all configurable). Point your proxy at those three.
 `docker/Caddyfile` is the canonical route table. Copy-paste nginx, Nginx Proxy
 Manager, Traefik, and Cloudflare Tunnel configurations are in
 [`docs/reverse-proxy.md`](docs/reverse-proxy.md); deployment context remains in
-[`DEPLOY.md`](DEPLOY.md#bring-your-own-reverse-proxy).
+[`DEPLOY.md`](DEPLOY.md#9-bring-your-own-reverse-proxy).
 
 **Images on GHCR.** Tagged releases publish the core services, the default-on
 `subwave-analyzer` (lean, multi-arch acoustic analysis) sidecar, and the opt-in
@@ -323,15 +322,17 @@ web/               Next.js 16 web UI (player, landing, admin, setup)
 docker/            Caddyfile, Dockerfiles, icecast.xml.template, supervisor entrypoint
 scripts/           setup, jingle generation, update, health check
 mcp-subwave/       MCP server that lets an agent request songs / drive the DJ
-cli/               Operator CLI (TS, run via tsx loader, no build step)
+router/            Music router: the Subsonic API over Jellyfin, Plex and source plugins
+cli/               Operator CLI (TS; run from source with tsx, released as a binary)
 bin/subwave        Operator CLI entry: setup, status, doctor, lifecycle
 ```
 
 ## Notable details
 
-- **Controller code needs a rebuild, not a restart**, because its source is
-  `COPY`d at image build time. `radio.liq` is bind-mounted, so a Liquidsoap
-  restart is enough after editing it.
+- **In production, code needs a rebuild, not a restart**, because the images
+  `COPY` the controller's source and `radio.liq` at build time. The dev compose
+  bind-mounts both: the controller reloads itself, and `radio.liq` needs a
+  `broadcast` restart.
 - **The LLM provider is swappable at runtime** from the admin UI. Every model
   call goes through the Vercel AI SDK.
 - **There is no `/skip` for listeners.** Track-end is the only natural

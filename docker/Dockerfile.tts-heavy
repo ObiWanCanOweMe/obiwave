@@ -100,6 +100,11 @@ RUN python3 -m venv /opt/chatterbox/venv && \
 # Voice cloning (#238) is a pure RUNTIME concern: the gated kyutai/pocket-tts
 # weights download lazily on first /speak once HF_TOKEN is set in the compose
 # env (no ARG here — the build bakes no weights).
+#
+# tokenizers is held below 1.0 (#2683): pocket-tts asks for tokenizers>=0.21
+# with no ceiling, and 1.0.0 dropped Tokenizer.get_vocab_size/encode/decode,
+# which pocket-tts's text conditioner calls at model load. The import below
+# still passes on 1.0, so the smoke test also checks those methods are there.
 ENV POCKET_HF_HOME=/opt/pocket-tts/hf-cache
 RUN python3 -m venv /opt/pocket-tts/venv && \
     /opt/pocket-tts/venv/bin/pip install --no-cache-dir --upgrade pip && \
@@ -110,7 +115,7 @@ RUN python3 -m venv /opt/pocket-tts/venv && \
     /opt/pocket-tts/venv/bin/pip install --no-cache-dir \
       setuptools==83.0.0 wheel==0.47.0 msgpack==1.2.1 && \
     /opt/pocket-tts/venv/bin/python -c \
-      "from pocket_tts import TTSModel; from tokenizers import Tokenizer, models; Tokenizer(models.WordLevel()).get_vocab_size()" && \
+      "from pocket_tts import TTSModel; from tokenizers import Tokenizer, models; Tokenizer(models.WordLevel()).get_vocab_size(); assert all(hasattr(Tokenizer, m) for m in ('encode', 'decode'))" && \
     /opt/pocket-tts/venv/bin/pip check && \
     find /opt/pocket-tts/venv -depth -type d -name __pycache__ -exec rm -rf {} + && \
     SP=/opt/pocket-tts/venv/lib/python3.11/site-packages && \
@@ -140,6 +145,7 @@ COPY docker/tts-heavy/server.py /app/server.py
 # including the on-air leveller both import from beside them.
 COPY controller/scripts/chatterbox_worker.py /app/workers/chatterbox_worker.py
 COPY controller/scripts/pocket_tts_worker.py /app/workers/pocket_tts_worker.py
+COPY controller/scripts/pocket_tts_runtime.py /app/workers/pocket_tts_runtime.py
 COPY controller/scripts/voice_level.py /app/workers/voice_level.py
 # Import check against the FINAL system libraries: each venv's own smoke test
 # runs before the toolchain purge, so a runtime library the purge's

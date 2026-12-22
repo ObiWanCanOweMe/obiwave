@@ -65,7 +65,7 @@ export function musicServerLyrics(songId: string): Promise<StructuredLyricsInput
 const sung = (l: { text: string }) => !!l.text.trim() && !isInstrumentalMarker(l.text);
 
 /** Lyrics a player can highlight line by line. */
-export function isTimed(lyrics: StructuredLyricsInput | null | undefined): lyrics is StructuredLyricsInput {
+function isTimed(lyrics: StructuredLyricsInput | null | undefined): lyrics is StructuredLyricsInput {
   return lyrics?.synced === true && lyrics.lines.some((l) => Number.isFinite(l.startMs) && sung(l));
 }
 
@@ -233,7 +233,7 @@ export function onTrackStarted(trackId: string | null | undefined): void {
   lookupUnlessTimed(trackId, 'on-air', true);
 }
 
-export class LyricsServerDown extends Error {
+class LyricsServerDown extends Error {
   constructor() {
     super('The music server did not answer for lyrics');
   }

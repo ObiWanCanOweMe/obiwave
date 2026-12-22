@@ -306,7 +306,6 @@ export async function maybeRunIntro(
   queue: QueueApi,
   ctx: SessionContext,
   now = session.contextDate(ctx),
-  _options: { opportunity?: boolean } = {},
 ): Promise<boolean> {
   const ep = activeEpisode(now);
   const prog = ep && session.getProgramme();
@@ -580,14 +579,10 @@ export async function runOutro(queue: QueueApi, ctx: SessionContext, now = new D
 // The one call both maybeRoll call sites make after runPersonaHandoff: attach +
 // plan the episode, then air the intro if still pending. Returns true when a
 // standalone intro aired. `now` follows ensurePlan's contextDate rule.
-//
-// `opportunity` passes through to maybeRunIntro (#1576) and has no default
-// here on purpose: a new call site must state whether it is a handover moment.
 export async function onSessionSettled(
   queue: QueueApi,
   ctx: SessionContext,
   now = session.contextDate(ctx),
-  _options: { opportunity: boolean },
 ): Promise<boolean> {
   if (!activeEpisode(now)) return false;
   await ensurePlan(ctx, now);

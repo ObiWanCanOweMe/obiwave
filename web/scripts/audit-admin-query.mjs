@@ -151,6 +151,7 @@ const ownershipRegistry = ownershipArg === -1
 const allowed = new Map([
   ['mixing-desk/NowPlayingWaveform.tsx', new Map([
     ['now-playing-waveform-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/waveform-peaks\?id=\$\{\}$/ }],
+    ['decoded-waveform-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/waveform-peaks\?decode=1&id=\$\{\}$/ }],
     ['stem-mix-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/stem-mix-peaks\?clip=\$\{\}$/ }],
   ])],
   ['AdminShell.tsx', new Map([
