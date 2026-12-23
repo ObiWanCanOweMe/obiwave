@@ -28,3 +28,37 @@ public-vs-operator validation split.
 - **Provider-owned search credentials**: `settings.search.apiKeys` owns separate `tavily`, `brave`, `kagi`, `keenable`, and `firecrawl` slots. `null` clears one slot, `'set'` preserves only that stored secret through redacted round trips, and non-empty values are trimmed. Legacy `search.apiKey` migrates only for Tavily or Brave. `SEARCH_API_KEY` is the Tavily/Brave/Firecrawl environment fallback; `KAGI_API_KEY` is Kagi-only. No provider may inherit another provider's saved credential.
 
 - **Qobuz requests:** `schemas/qobuz.ts` owns the nonsecret `qobuz` patch, credential-input shape and redacted status/probe shapes, mirrored with the standard generator. The four credential values never belong to settings.json: dedicated Admin routes write them through the 0600 secrets layer. Blank/redacted fields preserve, explicit clear removes a saved value, and true boot environment values are locked. Public request receipts retain the existing contract and project only music metadata.
+
+## Upgrades that change behaviour
+
+Absent or malformed settings coerce to the pre-existing behaviour, so an upgrade
+is byte-identical. These are the exceptions. Each was announced, and a new one
+is added here.
+
+**Settings and defaults**
+
+- Legacy `llm.pickerAgent: false` → Track Shortlist.
+- The Lyrics panel with its LRCLIB fallback (`settings.lyrics`), which an upgrade turns on.
+- Four recommended settings (silence trim, equal-power crossfades, tail readings from the loudness curve, energy filled from the audio), which an upgrade turns on once for a running station, saved at boot, after which an operator's off sticks; voice levelling is on only for a station that has never saved (`settings/defaults-upgrade.ts`).
+- The `published` day on each dated item from the generated feed tool, which reaches the DJ with no key to set.
+- A PocketTTS persona whose language is French, German, Italian, Spanish, Portuguese or Dutch, which now speaks with that language's model where every line went through the English one (`audio/pocket-tts-language.ts`, `broadcast.md`, #2667).
+- A show whose mood, energy or vocal filter has data on too few of the tracks it can draw from (under 10% and under 100), whose filter now stands down where one covered track anywhere in the library switched it on (on the coast, the in-order walk and a prepared artist episode too, #2709); and a strict show whose tracks carry audio moods or energy but no mood tags, whose DJ searches are now held to those filters (`music.md`, #2701).
+
+**Audio and the library**
+
+- The bundled bed, six built-in effects and default station ident, which a running station's first boot on the new version swaps for this release's. Only a byte-for-byte copy of a version we shipped is swapped, so a station's own audio stays (`broadcast/bundled-refresh.ts`).
+- The starter beds, effects and jingles (two of each), which reach a running station too: each one it has not been offered is installed once at boot, and the jingles join its rotate. Each sidecar's `offered` list records them, so one the operator deletes stays deleted, through a backup restore too, and a file already under a starter's name is kept and never overwritten (`broadcast/starter-offer-policy.ts`).
+- The whole-file analysis lane (`ANALYZE_WHOLE_FILE`), now on when neither `.env` nor the Library toggle says otherwise, so an existing station's next analysis run reads every file once and the measured edges and loudness v2 change its trims and seam gain. The toggle (`settings.audio.wholeFile`) or `ANALYZE_WHOLE_FILE=0`, which wins and locks it, keeps the old behaviour (`music/whole-file-switch.ts`, `music.md`, #2585).
+- One more whole read of each file that lane has already measured, in its normal runs, for the 25 ms levels a close waveform is drawn from (loudness v3; its figures don't change, `music.md`, #2691).
+- A station with legacy stem blends on, whose blends change with New Style Stems: the clip carries four to eight bars and drops the incoming drums on the first sustained, audible drum phrase, refusing a pair with none (`no-sustained-incoming-drums`), where it always carried four; a clip seam holds the outgoing gain through the incoming wait (`clip_fade`) where both sides faded over the lead; and a track that came in from a clip and hands out into another clip has its cue-in landing taken back at that seam (`broadcast.md`, #2598).
+- The Opus mount's track metadata, now Ogg's own chained tags with ICY metadata off for every station (the `oggIcyMetadata` setting is gone, an old saved value is dropped, and its handoff file is ignored). Icecast-KH refuses `/admin/metadata` on an Ogg Opus mount, so the old default sent Opus listeners no titles; a client that reads Ogg tags only at connect keeps the title it joined on (#2648).
+- Original years no source knew, which are asked again after 90 days, and once each for those stored before #2288, up to 200 a station day by a small daily job (`embedding.enrichment.originalYearRetryDays`, 0 = no expiry; `music.md`, #2681).
+
+**LLM calls** (all in `music.md`)
+
+- Reasoning at Default on a native-Anthropic manual-thinking Claude model (Sonnet/Opus/Haiku 4.5, Opus 4/4.1, Sonnet 4, Claude 3.x), which thinks on a fixed 1,024-token budget instead of the SDK's 30%-of-max-output medium (`MANUAL_THINKING_DEFAULT_BUDGET`, #2357).
+- A Gemini model behind a hosted OpenAI-compatible proxy with reasoning off, which now sends `reasoning_effort: 'none'` (`'low'` on 2.5 Pro and the 3 Pro line, which cannot stop thinking) where it sent nothing, unless its Request parameters already set the thinking (#2450).
+- A non-OpenAI model on Cheaper Inference with reasoning off or a forced tool, which now sends `reasoning_effort: 'none'` where it sent nothing (still nothing for Gemini 3+ and Gemma; `openaiModelsElseNone`, #2564).
+- A done-tool agent run on a local Ollama model, which declares every tool on every step and refuses an early `done` with a tool error instead of narrowing `activeTools` (`declaresStableToolList`, #2483).
+- A Requesty leg with reasoning off or a tool forced, which now sends `reasoning_effort: 'none'` where it sent `'minimal'`, which Requesty's router refused with a 400 on every model (`noneWhenOff`, #2555).
+- An OpenAI-compatible leg whose Auto-detect named Ollama, which now sends `reasoning_effort: 'none'` in place of the local no-think set when thinking is off, and a local OpenAI-compatible or locca leg whose Request parameters set `reasoning_effort`, which no longer also sends `thinking`/`reasoning` blocks beside it (`ollamaBehindCompatible`, #2575).

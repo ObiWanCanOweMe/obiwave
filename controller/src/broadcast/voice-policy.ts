@@ -4,11 +4,17 @@
 
 import * as settings from '../settings.js';
 import { aiOnAir } from './station-mode.js';
-import { micBusy } from './mic-state.js';
+import { micBusy, micOpen } from './mic-state.js';
 
 // Absent/non-boolean reads as ON, so an upgrade changes nothing.
 export function voiceEnabled(): boolean {
   return settings.get()?.tts?.enabled !== false;
+}
+
+// A rendered segment is discarded when the station disables autonomous
+// speech. A busy mic only postpones it until a suitable boundary.
+export function stationAllowsAutoVoice(): boolean {
+  return aiOnAir() && voiceEnabled();
 }
 
 // May an AUTONOMOUS talk moment start? Manual runners must NOT call this.
@@ -16,7 +22,7 @@ export function voiceEnabled(): boolean {
 // mic may be armed or open (S20): the host never talks over, or right into,
 // a person on the mic.
 export function autoVoiceAllowed(): boolean {
-  return aiOnAir() && voiceEnabled() && !micBusy();
+  return stationAllowsAutoVoice() && !micBusy();
 }
 
 // May a track's own line (its link or request intro) air? The station switch
@@ -25,6 +31,15 @@ export function autoVoiceAllowed(): boolean {
 // The one reading for every queue backstop that renders, holds for or airs it.
 export function trackLineVoiceAllowed(item: { introByOperator?: boolean } | null | undefined): boolean {
   return autoVoiceAllowed() || !!item?.introByOperator;
+}
+
+// Must a line already written give way to a DJ's open mic? autoVoiceAllowed()
+// is asked before generation, and a talk-over opens at once (#2684), so a line
+// can be mid-render or waiting for its boundary as the mic opens. Asked again
+// at every handoff to the mixer. A line the operator asked for is exempt, as
+// from every automatic gate.
+export function micYields(operatorAsked: boolean): boolean {
+  return micOpen() && !operatorAsked;
 }
 
 export function voiceStatus() {

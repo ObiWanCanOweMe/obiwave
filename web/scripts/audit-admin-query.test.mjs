@@ -13,6 +13,8 @@ const validImperativeFixtures = {
   'mixing-desk/NowPlayingWaveform.tsx': `export async function run(adminFetch, id, clip) {
   // admin-query-imperative: now-playing-waveform-peaks
   await adminJson(adminFetch, \`/now-playing/waveform-peaks?id=\${id}\`);
+  // admin-query-imperative: decoded-waveform-peaks
+  await adminJson(adminFetch, \`/now-playing/waveform-peaks?decode=1&id=\${id}\`);
   // admin-query-imperative: stem-mix-peaks
   return adminJson(adminFetch, \`/now-playing/stem-mix-peaks?clip=\${clip}\`);
 }\n`,

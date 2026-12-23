@@ -5,5 +5,4 @@
 export {
   personasPinningOtherEngine,
   resolvePersonaVoiceSlot,
-  type StationVoiceDefaults,
 } from '../schemas/persona.js';

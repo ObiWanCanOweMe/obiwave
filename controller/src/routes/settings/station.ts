@@ -5,7 +5,7 @@
 import express from 'express';
 import { queue } from '../../broadcast/queue.js';
 import { restartLiquidsoap, startStream, stopStream } from '../../broadcast/liquidsoap-control.js';
-import { noteMountsRestarted } from '../../broadcast/stream-idle.js';
+import { isIdle, noteMountsRestarted } from '../../broadcast/stream-idle.js';
 import { requireAdmin } from '../../middleware/auth.js';
 import {
   clearUserThemeCache,
@@ -35,13 +35,13 @@ router.post('/restart-mixer', requireAdmin, async (req, res) => {
     noteMountsRestarted();
   }
 });
-// ---------------------------------------------------------------------------
-// POST /stream-stop — take the station off air by stopping the Icecast output.
-// The mixer process keeps running; the /stream.mp3 mount disconnects.
-// ---------------------------------------------------------------------------
+
+// Takes the mounts away and freezes the programme; the mixer process keeps
+// running, and stream-start resumes the same track.
 router.post('/stream-stop', requireAdmin, async (req, res) => {
   try {
     await stopStream();
+    queue.noteStreamStopped();
     queue.log('scheduler', 'stream stopped — off air');
     res.json({ ok: true });
   } catch (err) {
@@ -52,6 +52,7 @@ router.post('/stream-stop', requireAdmin, async (req, res) => {
 router.post('/stream-start', requireAdmin, async (req, res) => {
   try {
     await startStream();
+    queue.noteStreamStarted({ idle: isIdle() });
     queue.log('scheduler', 'stream started — on air');
     res.json({ ok: true });
   } catch (err) {
@@ -129,6 +130,7 @@ router.post('/settings/search/test-searxng', requireAdmin, async (req, res) => {
     const r = await fetchWithTimeout(url, {
       headers: { 'User-Agent': 'SUB-WAVE radio controller (probe)' },
       timeoutMs: 8000,
+      bodyDeadline: true,
     });
 
     if (!r.ok) return res.json({ ok: false, error: `HTTP ${r.status}` });
