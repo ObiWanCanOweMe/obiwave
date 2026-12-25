@@ -65,9 +65,11 @@ function modelsFromOpenAiPayload(payload: unknown): string[] {
 }
 
 function filterForOwner(models: string[], owner: ModelOwner, provider: string): string[] {
-  const filtered = owner === 'tts' && provider === 'elevenlabs'
-    // ElevenLabs already marks each returned entry with
-    // can_do_text_to_speech. Its valid ids do not contain "tts" or "speech".
+  // ElevenLabs reports can_do_text_to_speech and OpenRouter filters by
+  // output modality. A name heuristic would drop valid IDs such as Voyage.
+  const providerFiltered = (owner === 'tts' && provider === 'elevenlabs')
+    || (owner === 'embedding' && provider === 'openrouter');
+  const filtered = providerFiltered
     ? models
     : owner === 'embedding'
     ? models.filter(looksLikeEmbeddingModel)
