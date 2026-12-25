@@ -88,6 +88,25 @@ try {
 
   const originalFetch = globalThis.fetch;
   try {
+    globalThis.fetch = async (input) => {
+      assert.equal(String(input), 'https://openrouter.ai/api/v1/models?output_modalities=embeddings');
+      return Response.json({ data: [
+        { id: 'mongodb/voyage-4-large' },
+        { id: 'cohere/embed-english-v3.0' },
+        { id: 'mongodb/voyage-4-large' },
+        { id: '' },
+      ] });
+    };
+    assert.deepEqual(
+      (await discoverModels({ owner: 'embedding', provider: 'openrouter' })).models,
+      ['cohere/embed-english-v3.0', 'mongodb/voyage-4-large'],
+      'Keep embedding IDs from OpenRouter’s filtered catalog even without an embed keyword',
+    );
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  try {
     globalThis.fetch = (async (input, init) => {
       assert.equal(String(input), 'https://api.elevenlabs.io/v1/models');
       assert.equal(new Headers(init?.headers).get('xi-api-key'), 'eleven-unsaved-token');
