@@ -39,7 +39,7 @@ import { effectiveLiteLlmApiKey, effectiveLiteLlmBaseUrl } from '../litellm-conf
 import { armAfterSetup } from '../setup/first-analysis.js';
 import { unreachableLlmHint } from '../setup/llm-reach-policy.js';
 import { stripManagedSecrets, stripManagedSettings } from '../setup/hosted.js';
-import { pingWith, trackCountWith } from '../music/subsonic.js';
+import { libraryWith, pingWith } from '../music/subsonic.js';
 import * as cloud from '../setup/cloud-account.js';
 
 export const router = express.Router();
@@ -67,9 +67,7 @@ router.post('/onboarding/test-navidrome', requireAdmin, validateBody(navidromePr
   const { url, user, pass } = req.body as { url: string; user: string; pass: string };
   const ping = await pingWith({ url, user, pass, client: 'sub-wave-wizard' });
   if (!ping.ok) return res.json(ping);
-  // How much music is behind the connection, when the server says.
-  const tracks = await trackCountWith({ url, user, pass, client: 'sub-wave-wizard' });
-  res.json(tracks === null ? ping : { ...ping, tracks });
+  res.json({ ...ping, ...(await libraryWith({ url, user, pass, client: 'sub-wave-wizard' })) });
 });
 
 // Constructs a one-off model and asks for a single token; never touches live

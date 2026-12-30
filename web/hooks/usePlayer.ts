@@ -26,6 +26,7 @@ import {
 } from '@/lib/audioFormat';
 
 import { bindPlayerAudioEvents, playerStatusAfterAudioEvent } from '@/lib/playerAudioBinding';
+import { gaEvent } from '@/lib/gaEvents';
 import { isIOSDevice } from '@/lib/platform';
 import { useStationOrigin } from '@/lib/stationOrigin';
 import { withStreamAuth } from '@/lib/stationAuth';
@@ -496,6 +497,7 @@ export function usePlayer({ initialVolume = 1, streamEnablement = MP3_ONLY, buff
     // OS pause command. Play must rejoin live in that case too.
     if (tunedInRef.current && !el.paused) return;
     const myGen = ++gen.current;
+    gaEvent('stream_play');
     // A fresh tune-in is listener activity: restart the idle window, clear the idle prompt, reset backoff.
     lastActivityAt.current = Date.now();
     setIdleStopped(false);

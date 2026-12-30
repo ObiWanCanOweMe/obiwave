@@ -186,8 +186,8 @@ test('the walk re-derives the year row when it changes the era columns', () => {
 
 test('an upgrade derives every year row, and old misses stay settled', async () => {
   suspect('legacy-miss');
-  // A miss stamped by the old code: the checked stamp alone.
-  db.requireDb().prepare(`UPDATE tracks SET original_year_checked_at = '2026-10-01T00:00:00Z' WHERE id = 'legacy-miss'`).run();
+  // Keep the legacy stamp inside the retry window regardless of the run date.
+  db.requireDb().prepare(`UPDATE tracks SET original_year_checked_at = ? WHERE id = 'legacy-miss'`).run(new Date(Date.now() - HOUR).toISOString());
   // A pre-year table has no year rows (and no year failures, which this file's
   // earlier tests made: kept so the planner tests below can use them).
   db.requireDb().prepare(`DELETE FROM track_facet_status WHERE facet = 'year' AND status <> 'failed'`).run();

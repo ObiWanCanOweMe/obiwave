@@ -30,6 +30,7 @@ export function expectedImagesForRelease(tag) {
 
 export const CANONICAL_IMAGE_NAMESPACE = 'ghcr.io/obiwancanoweme';
 export const PINNED_CUDA_IMAGE_DIGESTS = Object.freeze({
+  'v1.41.0-obiwave.1': 'sha256:1cdd47f431e61941d3df2e1aa5afc4f9afe8ad241269f750f5265da0deea8761',
   'v1.39.0-obiwave.2': 'sha256:6e1924916fbfcd1bede0b1a7bda8af6c67fc0892c252d470f36f22988e5f959f',
   'v1.39.0-obiwave.1': 'sha256:6e1924916fbfcd1bede0b1a7bda8af6c67fc0892c252d470f36f22988e5f959f',
   'v1.38.0-obiwave.2': 'sha256:18e02f175476cd7ec51bc0729eac40a951763cf4a431ae1f65aff1ab83e06791',

@@ -10,14 +10,6 @@ const audit = path.resolve(import.meta.dirname, 'audit-admin-query.mjs');
 // The production audit deliberately fails stale imperative entries, so an
 // isolated ownership fixture supplies one exact call for every classification.
 const validImperativeFixtures = {
-  'mixing-desk/NowPlayingWaveform.tsx': `export async function run(adminFetch, id, clip) {
-  // admin-query-imperative: now-playing-waveform-peaks
-  await adminJson(adminFetch, \`/now-playing/waveform-peaks?id=\${id}\`);
-  // admin-query-imperative: decoded-waveform-peaks
-  await adminJson(adminFetch, \`/now-playing/waveform-peaks?decode=1&id=\${id}\`);
-  // admin-query-imperative: stem-mix-peaks
-  return adminJson(adminFetch, \`/now-playing/stem-mix-peaks?clip=\${clip}\`);
-}\n`,
   'AdminShell.tsx': `export async function run() {
   // admin-query-imperative: first-run-redirect
   return fetch('/api/onboarding/status');
@@ -84,6 +76,10 @@ const validImperativeFixtures = {
   await fetcher('/playlists/generate', init);
   // admin-query-imperative: generation-job-poll
   return fetcher(\`/playlists/generate/jobs/\${id}\`);
+}\n`,
+  'mixing-desk/NowPlayingWaveform.tsx': `export async function run(adminFetch, endpoint) {
+  // admin-query-imperative: now-playing-waveform-peaks
+  return adminResponse(adminFetch, endpoint);
 }\n`,
   'settings/LlmSection.tsx': `export async function run(adminFetch) {
   // admin-query-imperative: llm-swap-fit-preview

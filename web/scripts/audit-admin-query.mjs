@@ -23,6 +23,7 @@ const defaultOwnershipRegistry = [
     reads: [
       { callee: 'adminJson', method: 'GET', path: '/now-playing', signal: 'signal' },
       { callee: 'adminJson', method: 'GET', path: '/state', signal: 'signal' },
+      { callee: 'adminJson', method: 'GET', path: '/dj/session', signal: 'signal' },
       { callee: 'adminJson', method: 'GET', path: '/session', signal: 'signal' },
     ],
     consumers: [{ file: 'DashPanel.tsx', owner: 'useAdminQuery', property: 'request', count: 1 }],
@@ -100,7 +101,7 @@ const defaultOwnershipRegistry = [
   },
   {
     file: 'debug/queries.ts', function: 'fetchDebug',
-    reads: [{ callee: 'adminJson', method: 'GET', path: '/debug', signal: 'signal' }],
+    reads: [{ callee: 'adminJson', method: 'GET', path: '/debug?have=${}', signal: 'signal' }],
     consumers: [{ file: 'DebugPanel.tsx', owner: 'useAdminQuery', property: 'request', count: 1 }],
   },
   {
@@ -149,11 +150,6 @@ const ownershipRegistry = ownershipArg === -1
 // endpoint expression). A matching marker must be immediately above the call;
 // unused entries fail so this list cannot become a filename-only exemption.
 const allowed = new Map([
-  ['mixing-desk/NowPlayingWaveform.tsx', new Map([
-    ['now-playing-waveform-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/waveform-peaks\?id=\$\{\}$/ }],
-    ['decoded-waveform-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/waveform-peaks\?decode=1&id=\$\{\}$/ }],
-    ['stem-mix-peaks', { callee: 'adminJson', method: 'GET', path: /^\/now-playing\/stem-mix-peaks\?clip=\$\{\}$/ }],
-  ])],
   ['AdminShell.tsx', new Map([
     ['first-run-redirect', { callee: 'nativeFetch', method: 'GET', path: /\/onboarding\/status$/ }],
   ])],
@@ -244,6 +240,10 @@ const allowed = new Map([
       method: 'GET',
       path: /^\/settings\/llm\/swap\/fit$/,
     }],
+  ])],
+  ['mixing-desk/NowPlayingWaveform.tsx', new Map([
+    // Waveform and rendered stem audio are loaded into WaveSurfer, then released.
+    ['now-playing-waveform-peaks', { callee: 'adminResponse', method: 'GET', path: /^endpoint$/ }],
   ])],
   ['settings/LibrarySection.tsx', new Map([
     ['locca-discovery-probe', {

@@ -9,7 +9,7 @@ import { AsyncResultGeneration, runManagedKeyProbe } from '../../../lib/managedK
 import { adminResponse } from '../../../lib/admin-query';
 import { useModelDiscovery } from '@/hooks/useModelDiscovery';
 import { useVoiceDiscovery } from '@/hooks/useVoiceDiscovery';
-import { CLOUD_VOICES, CLOUD_MODELS } from '../../../lib/cloudVoices';
+import { CLOUD_VOICES, CLOUD_MODELS, ELEVENLABS_PRESET_NOTE } from '../../../lib/cloudVoices';
 import {
   buildCloudVoiceGroups, buildGeminiVoiceGroups, isKnownCloudVoice, providerSupportsDiscovery, CUSTOM_VOICE_ID,
 } from '../../../lib/cloudVoiceGroups';
@@ -1609,6 +1609,7 @@ export function TtsSection({ data, form, setForm, busy, saveSettings, adminFetch
                               enter one that isn’t listed.</>
                           : <>Pick a default, or choose <em>Custom voice id…</em> for any other OpenAI voice
                               name, ElevenLabs voice id, or Fish Audio reference id.</>}
+                        {provider === 'elevenlabs' && <> {ELEVENLABS_PRESET_NOTE}</>}
                       </div>
                     </div>
                   );
