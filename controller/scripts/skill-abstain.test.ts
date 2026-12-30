@@ -418,7 +418,7 @@ test('agent mode stands down when recovery produces an object without any data-t
     assert.ok(requests.some(r => r.tools.includes('emit')), 'the real terminal structured-output path completed');
     assert.equal(run.aired, false);
     assert.equal(run.text, null);
-    assert.match(String(run.reason), /no source material/i);
+    assert.match(String(run.reason), /never fetched the skill's data/i);
   } finally {
     await new Promise<void>((resolve) => gateway.close(() => resolve()));
   }

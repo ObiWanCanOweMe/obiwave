@@ -107,6 +107,9 @@ async function scenario(mode: string, store: string) {
   };
   syncBuiltinESMExports();
 
+  // This child simulates the controller starting with its own empty state.
+  const { claimLibraryCreation } = await import('../src/music/library-db/creator.js');
+  claimLibraryCreation('controller (scenario child)');
   const db = await import('../src/music/library-db.js');
   const likes = await import('../src/broadcast/likes.js');
   const blocklist = await import('../src/music/blocklist.js');
