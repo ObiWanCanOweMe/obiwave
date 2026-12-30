@@ -253,6 +253,7 @@ test('lyrics already showing stay up through a failed recheck, no longer claimin
   assert.equal(kept.status, 'ready');
   assert.deepEqual(kept.lyrics?.lines, plain.lines);
   assert.equal(kept.lyrics?.pending, false);
+  assert.equal(lyricsNote(kept, true, true), 'This song’s lyrics aren’t timed, so they can’t play here.');
   assert.equal(lyricsNote(kept, true), 'Not timed, so they don’t follow the song. Scroll through them.');
   // Another track's lyrics are never kept for this one.
   assert.deepEqual(failed.answer({ songId: 'old', status: 'ready', lyrics: plain }), { songId: 'abc', status: 'unavailable', lyrics: null });
@@ -270,6 +271,7 @@ test('the shared pure functions keep the web player’s bodies', () => {
     'clampLyricOffsetMs',
     'formatLyricOffset',
     'activeLyricLineIndex',
+    'lineSungMs',
     'lyricMoment',
     'pendingRecheckDelayMs',
     'lyricsRetryDelayMs',
