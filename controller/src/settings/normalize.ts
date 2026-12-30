@@ -4,6 +4,7 @@
 //
 // Part of the settings/ split — see ../settings.ts for the public barrel.
 
+import { storedStemMixes } from './stem-mixes.js';
 import {
   TRANSITION_EFFECTS,
   DJ_PROMPT_LIMIT,
@@ -410,16 +411,13 @@ export function normalizeWebhooks(raw: unknown): Webhook[] {
 }
 
 /** Repair missing or malformed transition settings when loading station state. */
-export function normalizeTransitions(stored: Partial<typeof DEFAULTS.transitions> | null | undefined): typeof DEFAULTS.transitions {
+export function normalizeTransitions(stored: Partial<typeof DEFAULTS.transitions> | null | undefined, stemMixes = storedStemMixes(stored)): typeof DEFAULTS.transitions {
   return {
-    stemsEnabled: typeof stored?.stemsEnabled === 'boolean' ? stored.stemsEnabled : DEFAULTS.transitions.stemsEnabled,
-    stemsStyle: stored?.stemsStyle === 'new-style' ? 'new-style' : 'legacy',
+    stemMixes: stemMixes.on,
+    stemMixFirst: stored?.stemMixFirst === 'beats' ? 'beats' : 'blend',
+    stemMixesNotice: stemMixes.movedFromLegacy || (stemMixes.on && stored?.stemMixesNotice === true),
     cacheNewStyleStems: stored?.cacheNewStyleStems === true,
-    newStyleStemBlends: typeof stored?.newStyleStemBlends === 'boolean' ? stored.newStyleStemBlends : DEFAULTS.transitions.newStyleStemBlends,
     pairDrain: typeof stored?.pairDrain === 'boolean' ? stored.pairDrain : DEFAULTS.transitions.pairDrain,
-    stemBlends: typeof stored?.stemBlends === 'boolean' ? stored.stemBlends : DEFAULTS.transitions.stemBlends,
-    newStyleStemBeats: stored?.newStyleStemBeats === true,
-    pickTimeStems: typeof stored?.pickTimeStems === 'boolean' ? stored.pickTimeStems : DEFAULTS.transitions.pickTimeStems,
     equalPowerCrossfade: typeof stored?.equalPowerCrossfade === 'boolean' ? stored.equalPowerCrossfade : DEFAULTS.transitions.equalPowerCrossfade,
     fadeAudibleEnd: typeof stored?.fadeAudibleEnd === 'boolean' ? stored.fadeAudibleEnd : DEFAULTS.transitions.fadeAudibleEnd,
     // A hand edit out of range (or not a number) repairs to the default.

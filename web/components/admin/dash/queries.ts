@@ -59,10 +59,19 @@ async function degradedJson<T>(request: Promise<T>): Promise<T | null> {
 }
 
 export async function fetchDashStatus(fetcher: AdminFetch, signal: AbortSignal): Promise<DashStatus> {
+  // Only older controllers need the public booth feed as a fallback.
+  const fetchBooth = async () => {
+    try {
+      return await adminJson<{ messages?: SessionTurn[] }>(fetcher, '/dj/session', undefined, signal);
+    } catch (error) {
+      if (!(error instanceof AdminResponseError) || error.status !== 404) throw error;
+      return adminJson<{ messages?: SessionTurn[] }>(fetcher, '/session', undefined, signal);
+    }
+  };
   const [nowPlaying, state, session] = await Promise.all([
     degradedJson(adminJson<Partial<DashStatus>>(fetcher, '/now-playing', undefined, signal)),
     degradedJson(adminJson<QueueState>(fetcher, '/state', undefined, signal)),
-    degradedJson(adminJson<{ messages?: SessionTurn[] }>(fetcher, '/session', undefined, signal)),
+    degradedJson(fetchBooth()),
   ]);
   return { ...nowPlaying, queue: state ?? {}, sessionMessages: session?.messages ?? [] };
 }
